@@ -6,7 +6,7 @@ A native Windows x64 recording desk for the Intrepid neoVI MIC 2. Press the pend
 
 1. Connect one MIC 2 and launch `neomic2.exe`. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
 2. Set **Duration** beside the record button. Choose 1–120 seconds, or Ctrl-click the slider to type a value. The default is 10 seconds and Studio remembers your choice.
-3. Press the physical trigger or click **Record annotation**. The buzzer gives brief feedback. The progress bar shows elapsed audio time. Holding the button produces one clip. Presses during that clip are ignored.
+3. Press the physical trigger or click **Record annotation**. Studio’s red **REC** dot flashes once per second during the take. The pendant beeps once when the WAV has been saved. Holding the button produces one clip. Presses during that clip are ignored.
 4. Click the play button in **Session annotations** to hear a take through the default Windows output. **Open folder** opens all saved WAVs, including previous sessions.
 
 Recordings are 48 kHz, 16-bit mono PCM WAVs in `recordings/` beside the executable. The RIFF INFO comment includes the trigger source and the GPS position at the start of the take when a fix was available. A missing fix is recorded explicitly. Closing Studio or losing the audio input during a take saves the samples received. A failed write keeps the audio in memory and offers a retry.

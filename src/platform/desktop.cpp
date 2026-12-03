@@ -237,6 +237,7 @@ void Desktop::save_clip() {
     c.retry_save = false;
     save_failed = !store_annotation(c,base / "recordings",state.error);
     if (!save_failed) {
+        pendant.annotation_saved(c);
         state.status = "Saved " + c.saved_files.back().name;
         app::add_log(state,app::LogEntry::Level::Success,state.status);
     }

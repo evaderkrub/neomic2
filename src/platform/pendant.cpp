@@ -144,6 +144,7 @@ void Pendant::disconnect_io(app::Capture& c) {
         FT_Close(controller);
     }
     controller = nullptr;
+    beep_end = 0;
     c.io = c.pressed = c.led = c.buzz = false;
     c.io_status = "Waiting for controller";
 }
@@ -190,7 +191,6 @@ void Pendant::update(app::AppState& s) {
         } while (bytes == sizeof(buffer));
         if (bytes < 0 || (now >= last_audio && now - last_audio > 2500)) disconnect_audio(c);
     }
-    bool starting = !c.recording();
     if (std::exchange(c.record_request,false)) c.begin(s.settings.seconds,"Studio");
     if (!controller) return;
     if (std::exchange(c.lamp_request,false)) { lamp_test_level = !c.nav.fix; lamp_end = now+1200; }
@@ -209,10 +209,22 @@ void Pendant::update(app::AppState& s) {
     const bool down = (pins & 2) != 0;
     if (first_button) { c.pressed = down; first_button = false; }
     c.button(down,s.settings.seconds);
-    if (starting && c.recording()) beep_end = now + 100;
     c.io_status = down ? "Pressed" : "Ready";
 }
+void Pendant::annotation_saved(app::Capture& c) {
+    if (!controller || last_output < 0) return;
+    const int desired = last_output | 1;
+    if (FT_SetBitMode(controller,static_cast<UCHAR>(desired),0x20) != FT_OK) {
+        disconnect_io(c);
+        return;
+    }
+    last_output = desired;
+    beep_end = SDL_GetTicks() + 120;
+}
 void Pendant::close(app::AppState& s) {
+    // A take saved by closing the window still gets its whole confirmation pulse.
+    const auto now = SDL_GetTicks();
+    if (controller && beep_end > now) SDL_Delay(static_cast<Uint32>(beep_end-now));
     disconnect_audio(s.capture);
     disconnect_io(s.capture);
     disconnect_gps(s.capture);

@@ -8,6 +8,7 @@ namespace tpl::platform {
 class Pendant {
 public:
     void update(app::AppState& state);
+    void annotation_saved(app::Capture& capture);
     void close(app::AppState& state);
     void audio_removed(SDL_AudioDeviceID id, app::Capture& capture);
 private:

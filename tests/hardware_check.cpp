@@ -12,31 +12,39 @@ int main() {
     platform::Pendant device;
     auto& c = s.capture;
     const auto end = SDL_GetTicks()+12000;
-    bool started = false, lamp = false, buzzer = false, initial_lamp = false;
+    bool started = false, lamp = false, early_beep = false, initial_lamp = false;
     s.settings.seconds = 1;
     while (SDL_GetTicks() < end) {
         device.update(s);
         if (!started && c.audio && c.io && c.received > 1000 && c.nav.sentences) {
-            c.record_request = c.lamp_request = c.beep_request = true;
+            c.record_request = c.lamp_request = true;
             initial_lamp = c.led;
             started = true;
         }
         lamp |= started && c.led != initial_lamp;
-        buzzer |= c.buzz;
-        if (c.pending_save && lamp && buzzer) break;
+        early_beep |= c.buzz;
+        if (c.pending_save && lamp) break;
         SDL_Delay(10);
     }
     const bool ready = c.audio && c.io && c.nav.sentences && c.pending_save &&
-                       c.clip.size() == app::sample_rate && lamp && buzzer;
-    std::printf("Pendant %s | %s | GPIO %s | button %s | GPS %s | NMEA %u | fix %d | satellites %d | audio frames %llu | clip %zu | lamp %d | buzzer %d\n",
+                       c.clip.size() == app::sample_rate && lamp && !early_beep;
+    std::printf("Pendant %s | %s | GPIO %s | button %s | GPS %s | NMEA %u | fix %d | satellites %d | audio frames %llu | clip %zu | lamp %d | early beep %d\n",
         c.serial.c_str(),c.audio_status.c_str(),c.io_status.c_str(),c.pressed ? "down" : "up",c.gps_port.c_str(),
-        c.nav.sentences,c.nav.fix,c.nav.used,static_cast<unsigned long long>(c.received),c.clip.size(),lamp,buzzer);
-    bool disk_ok = false;
+        c.nav.sentences,c.nav.fix,c.nav.used,static_cast<unsigned long long>(c.received),c.clip.size(),lamp,early_beep);
+    bool disk_ok = false, heard_pulse = false, pulse_ended = false;
     if (ready) {
         const auto dir = std::filesystem::temp_directory_path()/"mic2-studio-hardware-check";
         std::string error;
         const auto expected = c.clip;
         if (platform::store_annotation(c,dir,error)) {
+            device.annotation_saved(c);
+            const auto deadline = SDL_GetTicks() + 500;
+            while (SDL_GetTicks() < deadline && !pulse_ended) {
+                device.update(s);
+                heard_pulse |= c.io && c.buzz;
+                pulse_ended = heard_pulse && c.io && !c.buzz;
+                SDL_Delay(5);
+            }
             const auto file = dir / c.saved_files.back().name;
             SDL_AudioSpec spec{};
             Uint8* bytes = nullptr;
@@ -50,9 +58,10 @@ int main() {
             std::filesystem::remove(file,ec);
         }
         std::printf("WAV file round-trip: %s %s\n",disk_ok ? "passed" : "failed",error.c_str());
+        std::printf("Completion buzzer pin: on %d, returned off %d\n",heard_pulse,pulse_ended);
     }
     device.close(s);
     SDL_Quit();
-    return ready && disk_ok ? 0 : 1;
+    return ready && disk_ok && pulse_ended ? 0 : 1;
 }
 
