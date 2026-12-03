@@ -3,8 +3,10 @@
 #include <string>
 
 struct SDL_Window;
+namespace tpl::app { struct Capture; }
 
 namespace tpl::platform {
+void load_annotations(app::Capture& capture, const std::filesystem::path& directory);
 
 // Window, renderer and frame loop. Returns the process exit code.
 int run(int argc, char** argv);

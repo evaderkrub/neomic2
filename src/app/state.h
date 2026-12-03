@@ -25,6 +25,8 @@ int scale_percent(float scale);
 struct Settings {
     int theme = 3;
     int seconds = 10;
+    std::string output_device; // Empty follows the Windows default.
+    int playback_volume = 100;
     float ui_scale = 1.0f;
     bool show_home = true;
     bool show_inspector = true;
@@ -58,6 +60,12 @@ struct LogEntry {
 struct AppState {
     Settings settings;
     Capture capture;
+    struct Playback {
+        struct Output { uint32_t id; std::string name; };
+        std::vector<Output> outputs;
+        std::string playing, routed_to;
+        bool test_requested = false, stop_requested = false;
+    } playback;
     float dpi_scale = 1.0f;        // monitor content scale, separate from user zoom
 
     // One-shot requests the interface consumes on its next frame.

@@ -1,10 +1,62 @@
 #include "platform/pendant.h"
+#include "platform/platform.h"
 #include <shellapi.h>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <algorithm>
+#include <cstring>
 
 namespace tpl::platform {
+namespace {
+bool read_annotation(const std::filesystem::directory_entry& entry, app::Capture::Annotation& take) {
+    // Read RIFF headers and the short comment only. Audio stays on disk until Play.
+    std::ifstream file(entry.path(), std::ios::binary | std::ios::ate);
+    const auto length = file.tellg();
+    file.seekg(0);
+    char header[12];
+    if (!file.read(header,12) || std::memcmp(header,"RIFF",4) || std::memcmp(header+8,"WAVE",4)) return false;
+    uint32_t byte_rate = 0, audio_size = 0;
+    char tag[4];
+    uint32_t size = 0;
+    while (file.read(tag,4) && file.read(reinterpret_cast<char*>(&size),4)) {
+        const auto start = file.tellg();
+        if (size > length - start) return false;
+        if (!std::memcmp(tag,"fmt ",4) && size >= 16) {
+            file.seekg(8,std::ios::cur);
+            file.read(reinterpret_cast<char*>(&byte_rate),4);
+        } else if (!std::memcmp(tag,"LIST",4) && size >= 12 && size <= 1024) {
+            std::string info(size,'\0');
+            file.read(info.data(),size);
+            if (info.starts_with("INFOICMT")) {
+                const auto divider = info.find(" | ",12);
+                if (divider != info.npos) {
+                    take.source = info.substr(12,divider-12);
+                    take.fix = info.compare(divider+3,4,"GPS ") == 0;
+                }
+            }
+        } else if (!std::memcmp(tag,"data",4)) audio_size = size;
+        file.seekg(start + static_cast<std::streamoff>(size) + static_cast<std::streamoff>(size & 1));
+    }
+    if (!audio_size || !byte_rate) return false;
+    take.seconds = static_cast<float>(audio_size) / byte_rate;
+    return true;
+}
+}
+
+void load_annotations(app::Capture& c, const std::filesystem::path& directory) {
+    std::error_code ec;
+    std::vector<app::Capture::Annotation> takes;
+    for (std::filesystem::directory_iterator it(directory,ec),end; !ec && it != end; it.increment(ec)) {
+        const auto filename = it->path().filename().u8string();
+        if (!filename.starts_with(u8"MIC2_") || !filename.ends_with(u8".wav")) continue;
+        app::Capture::Annotation take{std::string(filename.begin(),filename.end()),"Unknown",0,false};
+        if (it->is_regular_file(ec) && read_annotation(*it,take)) takes.push_back(std::move(take));
+    }
+    std::ranges::sort(takes,{},&app::Capture::Annotation::name);
+    c.saved_files = std::move(takes);
+}
+
 bool store_annotation(app::Capture& c, const std::filesystem::path& directory, std::string& error) {
     std::error_code ec;
     std::filesystem::create_directories(directory,ec);

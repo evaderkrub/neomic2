@@ -40,6 +40,8 @@ static void settings_round_trip() {
     Settings original;
     original.theme = 3;
     original.seconds = 37;
+    original.output_device = "Speakers (USB = stereo)";
+    original.playback_volume = 150;
     original.ui_scale = 1.5f;
     original.show_log = false;
     Settings loaded;

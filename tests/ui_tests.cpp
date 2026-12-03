@@ -1,6 +1,7 @@
 // End-to-end tests: the real application, driven through its widgets by the
 // Dear ImGui test engine.
 #include "app/state.h"
+#include "platform/platform.h"
 #include "ui/theme.h"
 #include "ui/workspace.h"
 #include "imgui.h"
@@ -8,6 +9,7 @@
 #include "imgui_test_engine/imgui_te_context.h"
 #include "imgui_test_engine/imgui_te_engine.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -108,6 +110,32 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK_EQ(length,96000u);
         IM_CHECK_EQ(spec.freq,48000);
         IM_CHECK_EQ(spec.channels,1);
+        app::Capture reopened;
+        platform::load_annotations(reopened,path.parent_path());
+        IM_CHECK(std::ranges::any_of(reopened.saved_files,[&](const auto& item){
+            return item.name == clip.name && item.seconds == 1 && item.source == "Studio" && !item.fix;
+        }));
+        const auto& outputs = s.playback.outputs;
+        IM_CHECK(!outputs.empty());
+        const char* requested = std::getenv("MIC2_TEST_OUTPUT");
+        const std::string output = requested ? requested : outputs.front().name;
+        ctx->SetRef(ui::kInspectorWindow);
+        ctx->ComboClick(("###Audio output/" + output).c_str());
+        IM_CHECK(s.settings.output_device == output);
+        ctx->ItemInputValue("###Playback volume",90);
+        IM_CHECK_EQ(s.settings.playback_volume,90);
+        ctx->ItemClick("###Test output");
+        ctx->Yield(2);
+        IM_CHECK(s.playback.playing == "Test tone" && s.playback.routed_to == output);
+        for (int frame=0;frame<200 && !s.playback.playing.empty();++frame) { SDL_Delay(5); ctx->Yield(); }
+        IM_CHECK(s.playback.playing.empty() && s.status == "Playback finished");
+        ctx->SetRef(ui::kLogWindow);
+        ctx->ItemClick("**/###Play");
+        ctx->Yield(2);
+        IM_CHECK(s.playback.playing == clip.name && s.playback.routed_to == output);
+        ctx->ItemClick("**/###Stop");
+        ctx->Yield(2);
+        IM_CHECK(s.playback.playing.empty());
         std::filesystem::remove(path);
         ctx->SetRef(ui::kInspectorWindow);
         ctx->ItemClick("###Test light");

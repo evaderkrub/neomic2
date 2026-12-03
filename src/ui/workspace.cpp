@@ -258,6 +258,24 @@ void inspector_window(app::AppState& s) {
     if (ImGui::Button(ICON_MD_VOLUME_UP "  Beep###Beep")) c.beep_request=true;
     ImGui::EndDisabled();
     ImGui::Spacing(); ImGui::Separator();
+    section("AUDIO OUTPUT");
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImGui::SetNextItemWidth(std::max(em(4),width));
+    const auto& output = s.settings.output_device;
+    if (ImGui::BeginCombo("###Audio output",output.empty() ? "System default" : output.c_str())) {
+        if (ImGui::Selectable("System default",output.empty())) s.settings.output_device.clear();
+        for (const auto& device : s.playback.outputs) {
+            if (ImGui::Selectable(device.name.c_str(),device.name == output)) s.settings.output_device = device.name;
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::Button(ICON_MD_VOLUME_UP "  Test###Test output")) s.playback.test_requested = true;
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(em(6));
+    ImGui::SliderInt("Volume###Playback volume",&s.settings.playback_volume,0,200,"%d%%",ImGuiSliderFlags_AlwaysClamp);
+    if (!s.playback.playing.empty())
+        ImGui::TextWrapped("Playing %s on %s",s.playback.playing.c_str(),s.playback.routed_to.c_str());
+    ImGui::Spacing(); ImGui::Separator();
     section("NAVIGATION");
     heading(c.nav.fix ? "Position locked" : c.gps_port.empty() ? "GPS offline" : "Acquiring fix",1.35f);
     satellite_display(c.nav);
@@ -282,7 +300,7 @@ void log_window(app::AppState& s) {
     if (ImGui::SmallButton(ICON_MD_FOLDER_OPEN "  Open folder###Open folder")) c.folder_request=true;
     if (c.saved_files.empty()) {
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
-        muted("Recordings from this session will appear here.");
+        muted("Saved recordings will appear here.");
     } else if (ImGui::BeginTable("takes",5,ImGuiTableFlags_RowBg|ImGuiTableFlags_SizingStretchProp)) {
         for (const char* title : {"Recording","Duration","Trigger","GPS","Listen"}) ImGui::TableSetupColumn(title);
         ImGui::TableHeadersRow();
@@ -292,7 +310,9 @@ void log_window(app::AppState& s) {
             ImGui::TableNextColumn(); ImGui::TextUnformatted(it->source.c_str());
             ImGui::TableNextColumn(); ImGui::TextUnformatted(it->fix ? "Tagged" : "No fix");
             ImGui::TableNextColumn(); ImGui::PushID(it->name.c_str());
-            if (ImGui::SmallButton(ICON_MD_PLAY_ARROW "###Play")) c.play_request=it->name;
+            if (s.playback.playing == it->name) {
+                if (ImGui::SmallButton(ICON_MD_STOP "###Stop")) s.playback.stop_requested=true;
+            } else if (ImGui::SmallButton(ICON_MD_PLAY_ARROW "###Play")) c.play_request=it->name;
             ImGui::PopID();
         }
         ImGui::EndTable();

@@ -1,5 +1,6 @@
 #include "platform/platform.h"
 #include "platform/pendant.h"
+#include "platform/playback.h"
 #include <utility>
 #include "app_info.h"
 #include "app/state.h"
@@ -106,7 +107,7 @@ struct Desktop {
     app::AppState state;
     Pendant pendant;
     bool save_failed = false;
-    SDL_AudioStream* playback = nullptr;
+    Playback playback;
     void save_clip();
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -145,7 +146,10 @@ bool Desktop::init(int argc, char** argv) {
     testing = true;
 #endif
     if (!SDL_Init(SDL_INIT_VIDEO)) { fail(APP_DISPLAY_NAME, SDL_GetError()); return false; }
-    if (!testing && !SDL_InitSubSystem(SDL_INIT_AUDIO)) state.capture.audio_status = SDL_GetError();
+#ifdef TPL_TESTING
+    if (!std::getenv("MIC2_TEST_OUTPUT")) SDL_SetHint(SDL_HINT_AUDIO_DRIVER,"dummy");
+#endif
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) state.capture.audio_status = SDL_GetError();
     base = executable_directory();
 
     // Tests always start from defaults so a developer's own settings cannot
@@ -157,6 +161,8 @@ bool Desktop::init(int argc, char** argv) {
     }
     state.settings.theme = std::clamp(state.settings.theme, 0, ui::theme_count() - 1);
     saved = state.settings;
+    playback.refresh(state);
+    if (!testing && !smoke_frames) load_annotations(state.capture,base / "recordings");
 
     state.dpi_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (state.dpi_scale <= 0) state.dpi_scale = 1;
@@ -245,9 +251,12 @@ void Desktop::save_clip() {
 
 bool Desktop::frame() {
     SDL_Event event;
+    bool outputs_changed = false;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
         if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) pendant.audio_removed(event.adevice.which,state.capture);
+        if ((event.type == SDL_EVENT_AUDIO_DEVICE_ADDED || event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) && !event.adevice.recording)
+            outputs_changed = true;
         if (event.type == SDL_EVENT_QUIT) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) state.dpi_scale = SDL_GetWindowDisplayScale(window);
@@ -262,23 +271,11 @@ bool Desktop::frame() {
             state.error = "The annotation is still in memory. Retry saving or discard it before closing.";
         }
     }
-    auto& capture = state.capture;
-    if (!capture.play_request.empty()) {
-        const auto name = std::exchange(capture.play_request,{});
-        const auto path = path_to_utf8(base / "recordings" / name);
-        SDL_AudioSpec format{};
-        Uint8* bytes = nullptr;
-        Uint32 size = 0;
-        SDL_DestroyAudioStream(playback);
-        playback = nullptr;
-        if (SDL_LoadWAV(path.c_str(), &format, &bytes, &size))
-            playback = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&format,nullptr,nullptr);
-        if (!playback || !SDL_PutAudioStreamData(playback,bytes,static_cast<int>(size)) || !SDL_FlushAudioStream(playback)
-            || !SDL_ResumeAudioStreamDevice(playback)) state.error = "Playback failed. " + std::string(SDL_GetError());
-        SDL_free(bytes);
-    }
+    if (outputs_changed) playback.refresh(state);
+    playback.update(state,base / "recordings");
 #ifdef TPL_TESTING
     if (testing) {
+        auto& capture = state.capture;
         if (std::exchange(capture.record_request,false)) capture.begin(state.settings.seconds,"Studio");
         if (capture.recording()) {
             std::array<int16_t,2400> fixture{};
@@ -340,7 +337,7 @@ int Desktop::shutdown() {
 #ifdef TPL_TESTING
     ImGuiTestEngine_Stop(engine);
 #endif
-    SDL_DestroyAudioStream(playback);
+    playback.stop(state);
     pendant.close(state);
     persist(true);
     ImGui_ImplSDLRenderer3_Shutdown();

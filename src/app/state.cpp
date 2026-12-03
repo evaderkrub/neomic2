@@ -21,6 +21,8 @@ std::string serialize_settings(const Settings& s) {
     std::string out;
     out += "theme=" + std::to_string(s.theme) + "\n";
     out += "seconds=" + std::to_string(s.seconds) + "\n";
+    out += "output_device=" + s.output_device + "\n";
+    out += "playback_volume=" + std::to_string(s.playback_volume) + "\n";
     // Stored as a whole percentage so the file round-trips exactly.
     out += "ui_scale_percent=" + std::to_string(scale_percent(s.ui_scale)) + "\n";
     out += std::string("show_home=") + (s.show_home ? "1" : "0") + "\n";
@@ -73,6 +75,11 @@ bool parse_settings(std::string_view text, Settings& out, std::string& error) {
             parsed.ui_scale = clamp_scale(static_cast<float>(percent) / 100.0f);
         } else if (key == "seconds") {
             if (!parse_int(value, parsed.seconds) || parsed.seconds < 1 || parsed.seconds > 120) return fail("seconds must be between 1 and 120.");
+        } else if (key == "output_device") {
+            parsed.output_device = value;
+        } else if (key == "playback_volume") {
+            if (!parse_int(value, parsed.playback_volume) || parsed.playback_volume < 0 || parsed.playback_volume > 200)
+                return fail("playback_volume must be between 0 and 200.");
         } else if (key == "show_home") {
             if (!parse_bool(value, parsed.show_home)) return fail("show_home must be 0 or 1.");
         } else if (key == "show_inspector") {
