@@ -25,6 +25,11 @@ struct Envelope { float low = 0, high = 0; };
 struct Capture {
     // One point spans five milliseconds, so each transient survives decimation.
     std::array<Envelope, 600> scope{};
+    static constexpr int bands = 24, fft_size = 512;
+    std::array<std::array<uint8_t,bands>,600> spectrum{};
+    std::array<float,fft_size> signal{};
+    size_t write_position = 0;
+    void analyze();
     size_t cursor = 0;
     int partial = 0;
     Envelope bucket{};

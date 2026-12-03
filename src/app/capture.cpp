@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <complex>
+#include <numbers>
 #include <cstdio>
 
 namespace tpl::app {
@@ -84,17 +86,61 @@ void Capture::finish() {
         if (!pending_save) target = 0;
     }
 }
+void Capture::analyze() {
+    using Complex = std::complex<float>;
+    constexpr float tau = 2.0f * std::numbers::pi_v<float>;
+    struct Tables {
+        std::array<float,fft_size> window{};
+        std::array<Complex,fft_size/2> roots{};
+        std::array<int,fft_size> reverse{};
+        Tables() {
+            for (int i = 0; i < fft_size; ++i) {
+                window[i] = 0.5f - 0.5f * std::cos(tau*i/(fft_size-1));
+                for (int n = fft_size, bits = i; n > 1; n >>= 1, bits >>= 1)
+                    reverse[i] = (reverse[i] << 1) | (bits & 1);
+            }
+            for (int i = 0; i < fft_size/2; ++i) roots[i] = std::polar(1.0f,-tau*i/fft_size);
+        }
+    };
+    static const Tables tables;
+    std::array<Complex,fft_size> fft;
+    for (int i = 0; i < fft_size; ++i)
+        fft[tables.reverse[i]] = signal[(write_position+i)%fft_size]*tables.window[i];
+    for (int width = 2; width <= fft_size; width *= 2) {
+        for (int base = 0; base < fft_size; base += width) {
+            for (int j = 0; j < width/2; ++j) {
+                auto& a = fft[base+j];
+                auto& b = fft[base+j+width/2];
+                auto delta = b*tables.roots[j*fft_size/width];
+                b = a-delta;
+                a += delta;
+            }
+        }
+    }
+    // Log-spaced bands keep the speech fundamental and high consonants legible together.
+    auto& column = spectrum[cursor];
+    column.fill(0);
+    for (int k = 1; k < fft_size/2; ++k) {
+        const int band = std::min(bands-1,static_cast<int>(3.0f*std::log2(static_cast<float>(k))));
+        const auto db = 20.0f*std::log10(std::max(std::abs(fft[k])/(fft_size*0.25f),0.00001f));
+        const auto level = static_cast<uint8_t>(255*std::clamp((db+90)/80,0.0f,1.0f));
+        column[band] = std::max(column[band],level);
+    }
+}
 void Capture::ingest(std::span<const int16_t> samples) {
     if (samples.empty()) return;
     float maximum = 0;
     double energy = 0;
     for (int16_t sample : samples) {
         const float value = sample / 32768.0f;
+        signal[write_position] = value;
+        write_position = (write_position+1)%fft_size;
         bucket.low = std::min(bucket.low,value);
         bucket.high = std::max(bucket.high,value);
         maximum = std::max(maximum,std::abs(value));
         energy += value * value;
         if (++partial == sample_rate / 200) {
+            analyze();
             scope[cursor] = bucket;
             cursor = (cursor+1) % scope.size();
             bucket = {};
