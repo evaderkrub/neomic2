@@ -1,6 +1,6 @@
 # MIC 2 Studio
 
-A native Windows and Linux recording desk for the Intrepid neoVI MIC 2. Press the pendant button once to save a timed voice annotation. The microphone waveform, spectrogram and GPS receiver stay visible while you work.
+A native Windows, Linux and macOS recording desk for the Intrepid neoVI MIC 2. Press the pendant button once to save a timed voice annotation. The microphone waveform, spectrogram and GPS receiver stay visible while you work.
 
 [neoVI MIC 2 product page at Intrepid Control Systems](https://intrepidcs.com/products/accessories/neovi-mic-2/) · [MIC 2 Studio on GitHub](https://github.com/evaderkrub/neomic2)
 
@@ -11,18 +11,19 @@ A native Windows and Linux recording desk for the Intrepid neoVI MIC 2. Press th
 | Platform | Build from the repository root | Launch the release build |
 | --- | --- | --- |
 | Linux (Debian 13 or Ubuntu 24.04+) | Run `sudo ./tools/linux/setup.sh` once for dependencies and USB permissions, then run `./build.sh` as your desktop user. | Run `./run.sh` from the checkout. |
+| macOS (Apple Silicon or Intel) | Install the dependencies below, then run `./build.sh`. | Run `./run.sh` or open `MIC 2 Studio.app` in the staged folder. |
 | Windows x64 | Run `.\build.ps1` from PowerShell with the Visual Studio C++ tools installed. | Open `neomic2.exe` in the staged `portable/neomic2/` folder. |
 
-Both build scripts run the automated tests. The app can open without a pendant. Connect one to capture microphone audio, use its trigger and buzzer, or read a GPS fix on a GPS-equipped model. See [Linux setup and hardware checks](#linux) or [Windows build details](#windows).
+The build scripts run the automated tests. The app can open without a pendant. Connect one to capture microphone audio, use its trigger and buzzer, or read a GPS fix on a GPS-equipped model. See [Linux setup and hardware checks](#linux) or [Windows build details](#windows).
 
 ## Record an annotation
 
-1. Connect one MIC 2 and launch `neomic2.exe` on Windows or `./run.sh` on Linux. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
+1. Connect one MIC 2 and launch `neomic2.exe` on Windows or `./run.sh` on Linux/macOS. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
 2. Set **Duration** (1–120 seconds) and **Format** beside the record button. WAV saves the original PCM samples. MP3 and Ogg Vorbis produce smaller, lossy files. Studio starts with 10 seconds and WAV, then remembers your choices.
 3. Press the physical trigger or click **Record annotation**. Studio’s red **REC** dot flashes once per second during the take. The pendant beeps once when the recording has been saved. Holding the button produces one clip. Presses during that clip are ignored.
 4. In **Pendant → Audio output**, choose your speakers and click **Test** to hear a short tone. **System default** follows your desktop’s audio output. The volume slider adjusts Studio playback from 0% to 200% and the app remembers both settings. Click **Play** beside a saved take to listen, or **Stop** to end playback. Studio lists earlier takes when it reopens.
 
-Recordings use 48 kHz mono audio and are saved in `recordings/` beside the executable. All three formats embed a comment with the trigger source and the GPS position at the start of the take when a fix was available. A missing fix is recorded explicitly. Closing Studio or losing the audio input during a take saves the samples received. A failed write keeps the audio in memory and offers a retry.
+Recordings use 48 kHz mono audio and are saved in `recordings/` beside the executable on Windows/Linux. On macOS, recordings and settings live in `~/Library/Application Support/Intrepid/MIC 2 Studio/`. All three formats embed a comment with the trigger source and the GPS position at the start of the take when a fix was available. A missing fix is recorded explicitly. Closing Studio or losing the audio input during a take saves the samples received. A failed write keeps the audio in memory and offers a retry.
 
 Click **Open in Google Maps** under Navigation for the live fix. In the annotation list, the **Google Maps** link opens that recording’s saved position, including locations in older Studio WAVs. Each link opens in your default browser when clicked.
 
@@ -34,7 +35,7 @@ The navigation panel reports receiver port, UTC, latitude, longitude, altitude a
 
 Studio finds the audio endpoint, GPIO controller and optional u-blox receiver under the same USB hub. It opens the controller by serial number and discovers the receiver’s serial port. A pendant without GPS can still record audio. Windows needs a working MIC 2/FTDI device driver and microphone access for desktop apps.
 
-**View** contains themes, docking layout and interface scaling from 70% to 200%. Ctrl+mouse wheel also changes scale. F1 opens the modal About box. The executable's directory must be writable for settings and recordings.
+**View** contains themes, docking layout and interface scaling from 70% to 200%. Ctrl+mouse wheel also changes scale. F1 opens the modal About box. On Windows/Linux, the executable's directory must be writable for settings and recordings.
 
 ## Portable Windows release
 
@@ -71,6 +72,22 @@ The GPIO driver temporarily detaches only the pendant’s FTDI serial interface 
 
 Run the command from the repository root. It checks live microphone capture, NMEA reception, GPIO light and buzzer feedback, and WAV/MP3/Ogg round trips. It briefly flashes the GPS light and sounds the buzzer. A sky fix is optional. Pass `--no-gps` for a pendant without a GPS receiver. The five automated Linux suites cover the application model, recording storage, Linux device handling, application startup and the ImGui interface.
 
+### macOS
+
+Install Xcode Command Line Tools (`xcode-select --install`) and Homebrew, then:
+
+```bash
+brew install cmake ninja pkg-config libsndfile libftdi
+./build.sh
+./run.sh
+```
+
+The build uses the host architecture and produces `~/buildfiles/<project folder>/release/portable/neomic2/MIC 2 Studio.app`. `./build.sh debug` builds the debug configuration. The scripts use the existing Unix CMake presets and run model, recording, macOS serial-port, startup and UI tests. The app bundle is signed locally and depends on the installed Homebrew libraries; it is a local development build, not a standalone distribution.
+
+Allow microphone access when macOS prompts for it. Settings, docking layout and recordings are stored in `~/Library/Application Support/Intrepid/MIC 2 Studio/`; the app bundle can remain read-only. **Open folder** opens the recordings directory in Finder.
+
+The macOS backend pairs the pendant controller, Core Audio input and optional GPS serial port through the USB registry. Connect one pendant at a time. GPIO uses libftdi/libusb; if another driver or application owns the controller, Studio reports the failure. GPS uses the receiver's `/dev/cu.*` port. With Studio closed and a pendant connected, run `~/buildfiles/<project folder>/release/hardware_check` (or add `--no-gps` for a model without GPS). Actual microphone, trigger, light, buzzer and GPS behavior must be verified with hardware; automated tests do not establish hardware compatibility.
+
 ### Windows
 
 Use Visual Studio with the C++ workload, CMake 3.24 or later, Ninja and vcpkg. The build finds Visual Studio’s bundled vcpkg or a checkout specified by `VCPKG_ROOT`. The first configure builds the pinned `vcpkg.json` dependencies using the static Windows x64 triplet. The application uses the [C++20 SDL3 and docking ImGui template](https://github.com/evaderkrub/davecpptemplate).
@@ -94,7 +111,7 @@ It samples the trigger pin, pulses the buzzer and GPS light, reads back their pi
 | Directory | Contents |
 | --- | --- |
 | `src/app/` | Capture timing, waveform, FFT, GPS decoding, recording metadata and settings |
-| `src/platform/` | Windows/Linux hardware interfaces, frame loop, audio codecs and storage |
+| `src/platform/` | Windows/Linux/macOS hardware interfaces, frame loop, audio codecs and storage |
 | `src/ui/` | Instrument panels, dialogs and themes |
 | `tests/` | Model, UI and hardware checks |
 | `assets/` | Fonts, icons and licenses |

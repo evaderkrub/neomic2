@@ -79,6 +79,25 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         test->TestFunc = fn;
     };
 
+#ifdef __APPLE__
+    add("retina_scale_uses_cocoa_points", [](ImGuiTestContext* ctx) {
+        reset(ctx);
+        IM_CHECK(near(state(ctx).dpi_scale, 1.0f));
+        int count = 0;
+        SDL_Window** windows = SDL_GetWindows(&count);
+        IM_CHECK(count > 0);
+        if (count > 0) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED;
+            event.window.windowID = SDL_GetWindowID(windows[0]);
+            SDL_PushEvent(&event);
+        }
+        SDL_free(windows);
+        ctx->Yield(3);
+        IM_CHECK(near(state(ctx).dpi_scale, 1.0f));
+    });
+#endif
+
     add("workspace_opens_with_all_panels", [](ImGuiTestContext* ctx) {
         reset(ctx);
         IM_CHECK(visible(ui::kHomeWindow));

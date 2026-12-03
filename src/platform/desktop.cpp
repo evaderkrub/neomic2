@@ -150,7 +150,16 @@ bool Desktop::init(int argc, char** argv) {
     if (!std::getenv("MIC2_TEST_OUTPUT")) SDL_SetHint(SDL_HINT_AUDIO_DRIVER,"dummy");
 #endif
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) state.capture.audio_status = SDL_GetError();
-    base = executable_directory();
+    const auto assets = executable_directory();
+    base = assets;
+#ifdef __APPLE__
+    if (!testing && !smoke_frames) {
+        char* preferences = SDL_GetPrefPath("Intrepid", "MIC 2 Studio");
+        if (!preferences) { fail(APP_DISPLAY_NAME, SDL_GetError()); return false; }
+        base = preferences;
+        SDL_free(preferences);
+    }
+#endif
 
     // Tests always start from defaults so a developer's own settings cannot
     // make them pass or fail.
@@ -166,6 +175,11 @@ bool Desktop::init(int argc, char** argv) {
 
     state.dpi_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (state.dpi_scale <= 0) state.dpi_scale = 1;
+#ifdef __APPLE__
+    // Cocoa window and ImGui coordinates are points. The SDL backend applies
+    // the Retina framebuffer scale; scaling the style too doubles the UI.
+    state.dpi_scale = 1;
+#endif
     const auto px = [&](int value) { return static_cast<int>(static_cast<float>(value) * state.dpi_scale); };
     window = SDL_CreateWindow(APP_DISPLAY_NAME, px(1280), px(800), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     if (!window) { fail(APP_DISPLAY_NAME, SDL_GetError()); SDL_Quit(); return false; }
@@ -185,8 +199,8 @@ bool Desktop::init(int argc, char** argv) {
     io.IniFilename = nullptr;
     layout_path = path_to_utf8(base / kLayoutFile);
     if (!testing) ImGui::LoadIniSettingsFromDisk(layout_path.c_str());
-    if (!load_fonts(base)) {
-        fail(APP_DISPLAY_NAME, "Fonts are missing from " + path_to_utf8(base / "assets" / "fonts") + ". Keep the assets folder beside the executable.");
+    if (!load_fonts(assets)) {
+        fail(APP_DISPLAY_NAME, "Fonts are missing from " + path_to_utf8(assets / "assets" / "fonts") + ". Keep the assets folder beside the executable.");
         ImGui::DestroyContext(); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
         return false;
     }
@@ -259,10 +273,19 @@ bool Desktop::frame() {
             outputs_changed = true;
         if (event.type == SDL_EVENT_QUIT) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) state.quit_requested = true;
-        if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) state.dpi_scale = SDL_GetWindowDisplayScale(window);
+        if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+            state.dpi_scale = SDL_GetWindowDisplayScale(window);
+#ifdef __APPLE__
+            const float density = SDL_GetWindowPixelDensity(window);
+            if (density > 0) state.dpi_scale /= density;
+#endif
+            if (state.dpi_scale <= 0) state.dpi_scale = 1;
+        }
     }
     if (!testing) {
-        pendant.update(state);
+        // Startup checks render the app without opening attached hardware or
+        // waiting for a microphone permission dialog.
+        if (!smoke_frames) pendant.update(state);
         save_clip();
         if (std::exchange(state.capture.folder_request,false)) show_recordings(base / "recordings",state.error);
         if (!state.url_request.empty() && !SDL_OpenURL(std::exchange(state.url_request,{}).c_str()))

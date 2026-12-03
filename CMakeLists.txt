@@ -10,11 +10,18 @@ endif()
 # Renaming the app: change the project name and APP_DISPLAY_NAME here; every
 # window title, log line and staged folder follows from these two values.
 project(neomic2 VERSION 0.1.0 LANGUAGES C CXX)
+if(APPLE)
+  # Enable these at the top level before SDL configures its Cocoa sources.
+  enable_language(OBJC OBJCXX)
+endif()
 set(APP_DISPLAY_NAME "MIC 2 Studio")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_OBJCXX_STANDARD 20)
+set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+set(CMAKE_OBJCXX_EXTENSIONS OFF)
 # Static CRT: the staged folder must run on a machine with no redistributable installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
@@ -97,12 +104,21 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   pkg_check_modules(FTDI REQUIRED IMPORTED_TARGET libftdi1>=1.5)
   pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
   pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
-  target_sources(mic_device PRIVATE src/platform/pendant_linux.cpp src/platform/linux_devices.cpp)
+  target_sources(mic_device PRIVATE src/platform/pendant_linux.cpp src/platform/pendant_posix.cpp src/platform/linux_devices.cpp)
   target_link_libraries(mic_device PRIVATE PkgConfig::SNDFILE PkgConfig::FTDI PkgConfig::PULSE PkgConfig::ALSA)
   list(APPEND DESKTOP_SOURCES src/platform/host_linux.cpp)
   set(HOST_LIBRARIES mic_device)
+elseif(APPLE)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(SNDFILE REQUIRED IMPORTED_TARGET sndfile>=1.1)
+  pkg_check_modules(FTDI REQUIRED IMPORTED_TARGET libftdi1>=1.5)
+  target_sources(mic_device PRIVATE src/platform/pendant_macos.cpp src/platform/pendant_posix.cpp src/platform/macos_permissions.mm)
+  target_link_libraries(mic_device PRIVATE PkgConfig::SNDFILE PkgConfig::FTDI
+    "-framework IOKit" "-framework CoreFoundation" "-framework CoreAudio" "-framework AVFoundation")
+  list(APPEND DESKTOP_SOURCES src/platform/host_macos.mm)
+  set(HOST_LIBRARIES mic_device "-framework Cocoa")
 else()
-  message(FATAL_ERROR "Supported hosts are Windows and Linux.")
+  message(FATAL_ERROR "Supported hosts are Windows, Linux and macOS.")
 endif()
 
 set(STAGE_DIR "${CMAKE_BINARY_DIR}/portable/${PROJECT_NAME}")
@@ -119,21 +135,46 @@ target_include_directories(${PROJECT_NAME} PRIVATE assets/icons)
 app_warnings(${PROJECT_NAME})
 # Stage the executable and assets together. Linux uses system codec/USB libraries.
 set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STAGE_DIR}")
+if(APPLE)
+  set_target_properties(${PROJECT_NAME} PROPERTIES MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_BUNDLE_NAME "${APP_DISPLAY_NAME}"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/src/platform/Info.plist.in")
+  # Use the display name for the Finder bundle and its executable.
+  set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "${APP_DISPLAY_NAME}")
+endif()
 if(WIN32)
   foreach(codec IN ITEMS libsndfile libogg libvorbis mp3lame mpg123 opus libflac)
     configure_file("${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${codec}/copyright"
       "${STAGE_DIR}/assets/licenses/${codec}.txt" COPYONLY)
   endforeach()
 endif()
+set(APP_ASSET_DIR "$<TARGET_FILE_DIR:${PROJECT_NAME}>")
+if(APPLE)
+  set(APP_ASSET_DIR "$<TARGET_BUNDLE_CONTENT_DIR:${PROJECT_NAME}>/Resources")
+endif()
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
-  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/README.md")
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "${APP_ASSET_DIR}/assets/fonts"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "${APP_ASSET_DIR}/assets/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "${APP_ASSET_DIR}/README.md")
+if(APPLE)
+  add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:${PROJECT_NAME}>")
+endif()
 
 if(BUILD_TESTING)
   add_executable(hardware_check tests/hardware_check.cpp)
   target_link_libraries(hardware_check PRIVATE mic_device)
   app_warnings(hardware_check)
+  if(APPLE)
+    set(MACOSX_BUNDLE_EXECUTABLE_NAME hardware_check)
+    configure_file(src/platform/Info.plist.in "${CMAKE_BINARY_DIR}/generated/hardware-Info.plist" @ONLY)
+    unset(MACOSX_BUNDLE_EXECUTABLE_NAME)
+    target_link_options(hardware_check PRIVATE "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_BINARY_DIR}/generated/hardware-Info.plist")
+    add_executable(macos_platform_tests tests/macos_platform_tests.cpp)
+    target_link_libraries(macos_platform_tests PRIVATE mic_device)
+    app_warnings(macos_platform_tests)
+    add_test(NAME macos_platform COMMAND macos_platform_tests)
+  endif()
   add_executable(model_tests tests/model_tests.cpp)
   target_link_libraries(model_tests PRIVATE app_core)
   app_warnings(model_tests)

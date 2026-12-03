@@ -52,6 +52,8 @@ int publish_draft(const std::filesystem::path& draft, const std::filesystem::pat
     if (MoveFileW(draft.c_str(),path.c_str())) return 0;
     const auto cause = GetLastError();
     return cause == ERROR_ALREADY_EXISTS || cause == ERROR_FILE_EXISTS ? EEXIST : EIO;
+#elif defined(__APPLE__)
+    return renamex_np(draft.c_str(),path.c_str(),RENAME_EXCL) == 0 ? 0 : errno;
 #else
     return renameat2(AT_FDCWD,draft.c_str(),AT_FDCWD,path.c_str(),RENAME_NOREPLACE) == 0 ? 0 : errno;
 #endif
