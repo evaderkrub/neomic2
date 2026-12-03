@@ -1,0 +1,51 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace tpl::app {
+
+constexpr int sample_rate = 48000;
+struct Satellite { int id, elevation, azimuth, signal; };
+struct Navigation {
+    bool fix = false;
+    double latitude = 0, longitude = 0, altitude = 0;
+    int used = 0, in_view = 0;
+    std::string utc;
+    std::vector<Satellite> sky;
+    unsigned sentences = 0;
+    unsigned positions = 0;
+    bool receive(std::string_view line);
+};
+
+struct Envelope { float low = 0, high = 0; };
+struct Capture {
+    // One point spans five milliseconds, so each transient survives decimation.
+    std::array<Envelope, 600> scope{};
+    size_t cursor = 0;
+    int partial = 0;
+    Envelope bucket{};
+    float peak = 0, rms = 0;
+    uint64_t received = 0;
+    bool audio = false, io = false, pressed = false, led = false, buzz = false;
+    bool record_request = false, lamp_request = false, beep_request = false, folder_request = false;
+    std::string serial, gps_port, audio_status = "Looking for microphone", io_status = "Looking for pendant";
+    Navigation nav, clip_nav;
+    std::string trigger;
+    size_t target = 0;
+    std::vector<int16_t> clip;
+    std::vector<std::string> saved_files;
+    bool pending_save = false;
+    bool retry_save = false;
+    bool recording() const { return target > 0 && !pending_save; }
+    bool begin(int seconds, std::string_view source);
+    void ingest(std::span<const int16_t> samples);
+    void finish();
+    void button(bool down, int seconds);
+};
+std::string encode_wav(const Capture& capture);
+}
+

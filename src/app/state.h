@@ -1,6 +1,7 @@
 // Application state. Plain structs and free functions with no window or
 // ImGui dependency, so every rule here is testable from a console binary.
 #pragma once
+#include "app/capture.h"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,7 +23,8 @@ int scale_percent(float scale);
 // Everything that survives a restart. Written beside the executable so the
 // staged folder carries its own settings when it is copied.
 struct Settings {
-    int theme = 0;
+    int theme = 3;
+    int seconds = 10;
     float ui_scale = 1.0f;
     bool show_home = true;
     bool show_inspector = true;
@@ -55,6 +57,7 @@ struct LogEntry {
 
 struct AppState {
     Settings settings;
+    Capture capture;
     float dpi_scale = 1.0f;        // monitor content scale, separate from user zoom
 
     // One-shot requests the interface consumes on its next frame.

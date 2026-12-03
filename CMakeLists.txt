@@ -45,7 +45,7 @@ function(app_warnings target)
 endfunction()
 
 # Application state has no window or ImGui dependency, so console tests link it alone.
-add_library(app_core STATIC src/app/state.cpp)
+add_library(app_core STATIC src/app/state.cpp src/app/capture.cpp)
 target_include_directories(app_core PUBLIC src)
 app_warnings(app_core)
 

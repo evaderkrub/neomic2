@@ -20,6 +20,7 @@ int scale_percent(float scale) { return static_cast<int>(std::lround(clamp_scale
 std::string serialize_settings(const Settings& s) {
     std::string out;
     out += "theme=" + std::to_string(s.theme) + "\n";
+    out += "seconds=" + std::to_string(s.seconds) + "\n";
     // Stored as a whole percentage so the file round-trips exactly.
     out += "ui_scale_percent=" + std::to_string(scale_percent(s.ui_scale)) + "\n";
     out += std::string("show_home=") + (s.show_home ? "1" : "0") + "\n";
@@ -70,6 +71,8 @@ bool parse_settings(std::string_view text, Settings& out, std::string& error) {
             int percent = 0;
             if (!parse_int(value, percent)) return fail("ui_scale_percent must be a whole number.");
             parsed.ui_scale = clamp_scale(static_cast<float>(percent) / 100.0f);
+        } else if (key == "seconds") {
+            if (!parse_int(value, parsed.seconds) || parsed.seconds < 1 || parsed.seconds > 120) return fail("seconds must be between 1 and 120.");
         } else if (key == "show_home") {
             if (!parse_bool(value, parsed.show_home)) return fail("show_home must be 0 or 1.");
         } else if (key == "show_inspector") {

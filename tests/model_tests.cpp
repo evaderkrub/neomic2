@@ -39,6 +39,7 @@ static void scale_rules() {
 static void settings_round_trip() {
     Settings original;
     original.theme = 3;
+    original.seconds = 37;
     original.ui_scale = 1.5f;
     original.show_log = false;
     Settings loaded;
@@ -106,6 +107,26 @@ int main() {
     settings_tolerates_comments_unknown_keys_and_crlf();
     settings_rejects_bad_values_without_partial_apply();
     commands();
+    Capture c;
+    c.audio = true;
+    c.button(true, 1);
+    std::vector<int16_t> samples(50000, 1234);
+    c.ingest(samples);
+    CHECK(c.pending_save && c.clip.size() == 48000);
+    CHECK(c.received == 50000 && c.peak > 0.03f);
+    const auto wav = encode_wav(c);
+    CHECK(wav.starts_with("RIFF") && wav.find("No GPS fix") != wav.npos);
+    c.pending_save = false;
+    c.target = 0;
+    c.button(true, 1);
+    CHECK(!c.recording());
+    c.button(false, 1);
+    c.button(true, 2);
+    CHECK(c.target == 96000 && c.clip.empty());
+    Navigation nav;
+    CHECK(nav.receive("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"));
+    CHECK(nav.fix && nav.used == 8 && std::abs(nav.latitude-48.1173) < 0.00001);
+    CHECK(!nav.receive("$GPGGA,broken*00"));
     log_is_bounded();
     std::printf(failures ? "model tests: %d failure(s)\n" : "model tests: all passed\n", failures);
     return failures ? 1 : 0;
