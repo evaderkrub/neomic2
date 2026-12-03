@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cmath>
 #include <complex>
+#include <format>
 #include <numbers>
 #include <cstdio>
 
@@ -157,15 +158,39 @@ void Capture::ingest(std::span<const int16_t> samples) {
     }
 }
 
+std::string google_maps_url(double latitude, double longitude) {
+    if (!std::isfinite(latitude) || !std::isfinite(longitude) || std::abs(latitude)>90 || std::abs(longitude)>180) return {};
+    return std::format("https://www.google.com/maps/search/?api=1&query={:.7f}%2C{:.7f}",latitude,longitude);
+}
+
+std::string annotation_comment(const Capture& c) {
+    if (!c.clip_nav.fix) return c.trigger + " | No GPS fix";
+    return std::format("{} | GPS {:.7f}, {:.7f}; altitude {:.1f} m; UTC {}",c.trigger,
+        c.clip_nav.latitude,c.clip_nav.longitude,c.clip_nav.altitude,c.clip_nav.utc);
+}
+
+void read_annotation_comment(std::string_view comment, Capture::Annotation& take) {
+    take.map_url.clear();
+    const auto divider = comment.find(" | ");
+    if (divider == comment.npos) return;
+    take.source = comment.substr(0,divider);
+    auto location = comment.substr(divider+3);
+    if (!location.starts_with("GPS ")) return;
+    location.remove_prefix(4);
+    const auto comma = location.find(", ");
+    if (comma == location.npos) return;
+    double latitude = 0, longitude = 0;
+    const auto lon = location.substr(comma+2);
+    if (number(location.substr(0,comma),latitude) && number(lon.substr(0,lon.find(';')),longitude))
+        take.map_url = google_maps_url(latitude,longitude);
+}
+
 std::string encode_wav(const Capture& c) {
     std::string out;
     auto word = [&](uint32_t value, int bytes) {
         for (int i = 0; i < bytes; ++i) out.push_back(static_cast<char>((value >> (8*i)) & 255));
     };
-    char location[160] = "No GPS fix";
-    if (c.clip_nav.fix) std::snprintf(location,sizeof(location),"GPS %.7f, %.7f; altitude %.1f m; UTC %s",
-        c.clip_nav.latitude,c.clip_nav.longitude,c.clip_nav.altitude,c.clip_nav.utc.c_str());
-    const std::string note = c.trigger + " | " + location;
+    const std::string note = annotation_comment(c);
     const auto note_bytes = static_cast<uint32_t>(note.size()+1);
     const auto padded = note_bytes + (note_bytes & 1);
     const auto bytes = static_cast<uint32_t>(c.clip.size()*2);

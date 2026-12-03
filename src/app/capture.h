@@ -42,9 +42,10 @@ struct Capture {
     std::string trigger;
     size_t target = 0;
     std::vector<int16_t> clip;
-    struct Annotation { std::string name, source; float seconds; bool fix; };
+    struct Annotation { std::string name, source; float seconds = 0; std::string map_url; };
     std::vector<Annotation> saved_files;
     std::string play_request;
+    std::string map_request;
     bool pending_save = false;
     bool retry_save = false;
     bool recording() const { return target > 0 && !pending_save; }
@@ -57,5 +58,8 @@ struct Capture {
     void button(bool down, int seconds);
 };
 std::string encode_wav(const Capture& capture);
+std::string google_maps_url(double latitude, double longitude);
+std::string annotation_comment(const Capture& capture);
+void read_annotation_comment(std::string_view comment, Capture::Annotation& take);
 }
 

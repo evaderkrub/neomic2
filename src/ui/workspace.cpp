@@ -288,6 +288,8 @@ void inspector_window(app::AppState& s) {
     data_row("Longitude",c.nav.fix ? value : "--");
     if (c.nav.fix) std::snprintf(value,sizeof(value),"%.1f m",c.nav.altitude);
     data_row("Altitude",c.nav.fix ? value : "--");
+    if (c.nav.fix && ImGui::TextLink("Open in Google Maps"))
+        c.map_request = app::google_maps_url(c.nav.latitude,c.nav.longitude);
     ImGui::End();
 }
 
@@ -308,8 +310,10 @@ void log_window(app::AppState& s) {
             ImGui::TableNextColumn(); ImGui::TextUnformatted(it->name.c_str());
             ImGui::TableNextColumn(); ImGui::Text("%.1f s",it->seconds);
             ImGui::TableNextColumn(); ImGui::TextUnformatted(it->source.c_str());
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(it->fix ? "Tagged" : "No fix");
             ImGui::TableNextColumn(); ImGui::PushID(it->name.c_str());
+            if (it->map_url.empty()) ImGui::TextDisabled("No fix");
+            else if (ImGui::TextLink("Google Maps")) c.map_request=it->map_url;
+            ImGui::TableNextColumn();
             if (s.playback.playing == it->name) {
                 if (ImGui::SmallButton(ICON_MD_STOP "###Stop")) s.playback.stop_requested=true;
             } else if (ImGui::SmallButton(ICON_MD_PLAY_ARROW "###Play")) c.play_request=it->name;

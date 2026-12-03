@@ -113,7 +113,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         app::Capture reopened;
         platform::load_annotations(reopened,path.parent_path());
         IM_CHECK(std::ranges::any_of(reopened.saved_files,[&](const auto& item){
-            return item.name == clip.name && item.seconds == 1 && item.source == "Studio" && !item.fix;
+            return item.name == clip.name && item.seconds == 1 && item.source == "Studio" && item.map_url.empty();
         }));
         const auto& outputs = s.playback.outputs;
         IM_CHECK(!outputs.empty());
@@ -156,7 +156,15 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
             ctx->Yield();
         }
         IM_CHECK_EQ(c.saved_files.size(),1u);
-        IM_CHECK(!c.recording() && c.saved_files.back().source=="Pendant" && c.saved_files.back().fix);
+        IM_CHECK(!c.recording() && c.saved_files.back().source=="Pendant");
+        const std::string expected = "https://www.google.com/maps/search/?api=1&query=48.1173000%2C11.5166667";
+        ctx->SetRef(ui::kInspectorWindow);
+        ctx->ItemClick("Open in Google Maps");
+        IM_CHECK(c.map_request == expected);
+        c.map_request.clear();
+        ctx->SetRef(ui::kLogWindow);
+        ctx->ItemClick("**/Google Maps");
+        IM_CHECK(c.map_request == expected);
         const auto path=std::filesystem::path(SDL_GetBasePath())/"recordings"/c.saved_files.back().name;
         std::ifstream file(path,std::ios::binary);
         std::string wav((std::istreambuf_iterator<char>(file)),{});

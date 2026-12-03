@@ -29,11 +29,7 @@ bool read_annotation(const std::filesystem::directory_entry& entry, app::Capture
             std::string info(size,'\0');
             file.read(info.data(),size);
             if (info.starts_with("INFOICMT")) {
-                const auto divider = info.find(" | ",12);
-                if (divider != info.npos) {
-                    take.source = info.substr(12,divider-12);
-                    take.fix = info.compare(divider+3,4,"GPS ") == 0;
-                }
+                app::read_annotation_comment(std::string_view(info).substr(12),take);
             }
         } else if (!std::memcmp(tag,"data",4)) audio_size = size;
         file.seekg(start + static_cast<std::streamoff>(size) + static_cast<std::streamoff>(size & 1));
@@ -50,7 +46,7 @@ void load_annotations(app::Capture& c, const std::filesystem::path& directory) {
     for (std::filesystem::directory_iterator it(directory,ec),end; !ec && it != end; it.increment(ec)) {
         const auto filename = it->path().filename().u8string();
         if (!filename.starts_with(u8"MIC2_") || !filename.ends_with(u8".wav")) continue;
-        app::Capture::Annotation take{std::string(filename.begin(),filename.end()),"Unknown",0,false};
+        app::Capture::Annotation take{std::string(filename.begin(),filename.end()),"Unknown",0,{}};
         if (it->is_regular_file(ec) && read_annotation(*it,take)) takes.push_back(std::move(take));
     }
     std::ranges::sort(takes,{},&app::Capture::Annotation::name);
@@ -83,7 +79,8 @@ bool store_annotation(app::Capture& c, const std::filesystem::path& directory, s
         const bool ok = WriteFile(file,content.data(),static_cast<DWORD>(content.size()),&written,nullptr) && written == content.size();
         const bool closed = CloseHandle(file) != FALSE;
         if (ok && closed && MoveFileW(draft.c_str(),path.c_str())) {
-            c.saved_files.push_back({name,c.trigger,static_cast<float>(c.clip.size()) / app::sample_rate,c.clip_nav.fix});
+            c.saved_files.push_back({name,c.trigger,static_cast<float>(c.clip.size()) / app::sample_rate,
+                c.clip_nav.fix ? app::google_maps_url(c.clip_nav.latitude,c.clip_nav.longitude) : ""});
             c.pending_save = false;
             c.target = 0;
             c.clip.clear();
