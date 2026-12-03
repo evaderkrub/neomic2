@@ -51,7 +51,19 @@ static void reset(ImGuiTestContext* ctx) {
     ctx->PopupCloseAll();
     s.settings = app::Settings{};
     s.error.clear();
-    s.clicks = 0;
+    s.capture = {};
+    auto& c = s.capture;
+    c.audio = c.io = true;
+    c.serial = "Test fixture";
+    c.io_status = "Ready";
+    c.gps_port = "Fixture";
+    std::vector<int16_t> samples(app::sample_rate*3);
+    for (size_t i=0;i<samples.size();++i) {
+        double t=static_cast<double>(i)/app::sample_rate;
+        double env=std::pow(std::abs(std::sin(5*t)*std::cos(2*t)),1.4);
+        samples[i]=static_cast<int16_t>(env*(9000*std::sin(1380*t+20*std::sin(5*t))+3800*std::sin(4300*t)+1600*std::sin(8470*t)));
+    }
+    c.ingest(samples);
     s.quit_requested = false;
     s.reset_layout_requested = true;
     ctx->Yield(3);
@@ -77,17 +89,30 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         capture(ctx, "01-workspace");
     });
 
-    add("button_updates_state_and_log", [](ImGuiTestContext* ctx) {
+    add("record_and_reopen_timed_annotation", [](ImGuiTestContext* ctx) {
         reset(ctx);
-        app::AppState& s = state(ctx);
-        const size_t before = s.log.size();
+        auto& s = state(ctx);
         ctx->SetRef(ui::kHomeWindow);
-        ctx->ItemClick("**/###Say hello");
-        ctx->ItemClick("**/###Say hello");
-        IM_CHECK_EQ(s.clicks, 2);
-        IM_CHECK_EQ(s.log.size(), before + 2);
-        IM_CHECK(s.log.back().text == "Hello #2");
-        IM_CHECK(s.status == "Said hello 2 times");
+        ctx->ItemInputValue("###Duration",1);
+        IM_CHECK_EQ(s.settings.seconds,1);
+        ctx->ItemClick("###Record annotation");
+        for (int frame=0;frame<80 && s.capture.saved_files.empty();++frame) ctx->Yield();
+        IM_CHECK_EQ(s.capture.saved_files.size(),1u);
+        const auto& clip=s.capture.saved_files.back();
+        IM_CHECK(clip.source=="Studio" && clip.seconds==1.0f);
+        const auto path=std::filesystem::path(SDL_GetBasePath())/"recordings"/clip.name;
+        SDL_AudioSpec spec{}; Uint8* data=nullptr; Uint32 length=0;
+        IM_CHECK(SDL_LoadWAV(path.string().c_str(),&spec,&data,&length));
+        SDL_free(data);
+        IM_CHECK_EQ(length,96000u);
+        IM_CHECK_EQ(spec.freq,48000);
+        IM_CHECK_EQ(spec.channels,1);
+        std::filesystem::remove(path);
+        ctx->SetRef(ui::kInspectorWindow);
+        ctx->ItemClick("###Test light");
+        IM_CHECK(s.capture.lamp_request);
+        ctx->ItemClick("###Beep");
+        IM_CHECK(s.capture.beep_request);
     });
 
     add("about_box_is_modal", [](ImGuiTestContext* ctx) {
@@ -102,7 +127,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         capture(ctx, "02-about");
         // While it is open the rest of the interface must not take clicks.
         // Moving over Home and clicking proves it: the modal keeps hover and the click does nothing.
-        const int clicks = state(ctx).clicks;
+        const auto clips = state(ctx).capture.saved_files.size();
         ImGuiWindow* home = ImGui::FindWindowByName(ui::kHomeWindow);
         ctx->MouseMoveToPos(ImVec2(home->Pos.x + 30, home->Pos.y + home->Size.y - 30));
         ctx->Yield(2);
@@ -110,7 +135,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         ctx->MouseClick(0);
         ctx->Yield(2);
         IM_CHECK(ImGui::GetTopMostPopupModal() == about);
-        IM_CHECK_EQ(state(ctx).clicks, clicks);
+        IM_CHECK_EQ(state(ctx).capture.saved_files.size(), clips);
         ctx->SetRef(ui::kAboutPopup);
         ctx->ItemClick("Close");
         ctx->Yield(2);
@@ -124,7 +149,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(ImGui::GetTopMostPopupModal() == nullptr);
     });
 
-    add("interface_scales_from_menu_keys_and_slider_buttons", [](ImGuiTestContext* ctx) {
+    add("interface_scales_from_menu_and_keys", [](ImGuiTestContext* ctx) {
         reset(ctx);
         app::AppState& s = state(ctx);
         const float base_font = ImGui::GetFontSize();
@@ -145,17 +170,9 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(near(s.settings.ui_scale, 1.6f));
         ctx->KeyPress(ImGuiMod_Ctrl | ImGuiKey_0);
         IM_CHECK(near(s.settings.ui_scale, 1.0f));
-        ctx->SetRef(ui::kInspectorWindow);
-        ctx->ItemClick("**/###Scale up");
-        IM_CHECK(near(s.settings.ui_scale, 1.1f));
-        ctx->ItemClick("**/###Scale down");
-        ctx->ItemClick("**/###Scale down");
-        IM_CHECK(near(s.settings.ui_scale, 0.9f));
-        ctx->Yield(3);
-        IM_CHECK(near(ImGui::GetStyle().FontScaleMain, 0.9f));
     });
 
-    add("theme_changes_from_menu_and_inspector", [](ImGuiTestContext* ctx) {
+    add("theme_changes_from_menu", [](ImGuiTestContext* ctx) {
         reset(ctx);
         app::AppState& s = state(ctx);
         const ImVec4 dark_bg = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
@@ -167,8 +184,8 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK_EQ(ui::current_theme(), light);
         IM_CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x > dark_bg.x + 0.5f);
         capture(ctx, "04-light");
-        ctx->SetRef(ui::kInspectorWindow);
-        ctx->ItemClick("**/##theme-Nord");
+        ctx->SetRef("##MainMenuBar");
+        ctx->MenuClick("View/###Theme/Nord");
         ctx->Yield(3);
         IM_CHECK_EQ(ui::current_theme(), ui::theme_index_by_name("Nord"));
         // Re-applying the same theme every frame would be wasted work.
@@ -181,15 +198,15 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         reset(ctx);
         app::AppState& s = state(ctx);
         ctx->SetRef("##MainMenuBar");
-        ctx->MenuClick("View/Log");
+        ctx->MenuClick("View/Session annotations");
         ctx->Yield(2);
         IM_CHECK(!s.settings.show_log);
         IM_CHECK(!visible(ui::kLogWindow));
-        ctx->SetRef(ui::kInspectorWindow);
-        ctx->ItemClick("**/Home");
+        ctx->SetRef("##MainMenuBar");
+        ctx->MenuClick("View/Signal monitor");
         ctx->Yield(2);
         IM_CHECK(!visible(ui::kHomeWindow));
-        ctx->ItemClick("**/###Reset layout");
+        ctx->MenuClick("View/###Reset layout");
         ctx->Yield(3);
         IM_CHECK(visible(ui::kHomeWindow) && visible(ui::kLogWindow));
     });

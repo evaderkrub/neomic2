@@ -68,7 +68,6 @@ struct AppState {
     std::string error;             // shown in a modal until dismissed
     std::string status;            // one line in the status bar
     std::vector<LogEntry> log;
-    int clicks = 0;                // demo counter on the home page
 };
 
 void apply(AppState& state, Command command);

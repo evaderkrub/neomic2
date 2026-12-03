@@ -62,7 +62,7 @@ function(make_imgui target)
 endfunction()
 make_imgui(app_imgui)
 
-set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/ui/workspace.cpp src/ui/theme.cpp)
+set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/ui/workspace.cpp src/ui/instruments.cpp src/ui/theme.cpp)
 if(WIN32)
   list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
   FetchContent_Declare(ftdi URL https://static.crates.io/crates/libftd2xx-ffi/libftd2xx-ffi-0.8.7.crate

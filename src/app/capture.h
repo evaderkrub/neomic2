@@ -42,7 +42,9 @@ struct Capture {
     std::string trigger;
     size_t target = 0;
     std::vector<int16_t> clip;
-    std::vector<std::string> saved_files;
+    struct Annotation { std::string name, source; float seconds; bool fix; };
+    std::vector<Annotation> saved_files;
+    std::string play_request;
     bool pending_save = false;
     bool retry_save = false;
     bool recording() const { return target > 0 && !pending_save; }

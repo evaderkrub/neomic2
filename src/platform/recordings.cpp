@@ -31,7 +31,7 @@ bool store_annotation(app::Capture& c, const std::filesystem::path& directory, s
         const bool ok = WriteFile(file,content.data(),static_cast<DWORD>(content.size()),&written,nullptr) && written == content.size();
         const bool closed = CloseHandle(file) != FALSE;
         if (ok && closed && MoveFileW(draft.c_str(),path.c_str())) {
-            c.saved_files.push_back(name);
+            c.saved_files.push_back({name,c.trigger,static_cast<float>(c.clip.size()) / app::sample_rate,c.clip_nav.fix});
             c.pending_save = false;
             c.target = 0;
             c.clip.clear();

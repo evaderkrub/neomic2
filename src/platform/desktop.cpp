@@ -106,6 +106,7 @@ struct Desktop {
     app::AppState state;
     Pendant pendant;
     bool save_failed = false;
+    SDL_AudioStream* playback = nullptr;
     void save_clip();
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -231,11 +232,12 @@ void Desktop::persist(bool force) {
 
 void Desktop::save_clip() {
     auto& c = state.capture;
-    if (!c.pending_save || (save_failed && !c.retry_save)) return;
+    if (!c.pending_save) { save_failed = false; return; }
+    if (save_failed && !c.retry_save) return;
     c.retry_save = false;
     save_failed = !store_annotation(c,base / "recordings",state.error);
     if (!save_failed) {
-        state.status = "Saved " + c.saved_files.back();
+        state.status = "Saved " + c.saved_files.back().name;
         app::add_log(state,app::LogEntry::Level::Success,state.status);
     }
 }
@@ -253,11 +255,36 @@ bool Desktop::frame() {
         save_clip();
         if (std::exchange(state.capture.folder_request,false)) show_recordings(base / "recordings",state.error);
         if (state.quit_requested && state.capture.recording()) { state.capture.finish(); save_clip(); }
-        if (state.quit_requested && save_failed) {
+        if (state.quit_requested && save_failed && state.capture.pending_save) {
             state.quit_requested = false;
             state.error = "The annotation is still in memory. Retry saving or discard it before closing.";
         }
     }
+    auto& capture = state.capture;
+    if (!capture.play_request.empty()) {
+        const auto name = std::exchange(capture.play_request,{});
+        const auto path = path_to_utf8(base / "recordings" / name);
+        SDL_AudioSpec format{};
+        Uint8* bytes = nullptr;
+        Uint32 size = 0;
+        SDL_DestroyAudioStream(playback);
+        playback = nullptr;
+        if (SDL_LoadWAV(path.c_str(), &format, &bytes, &size))
+            playback = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&format,nullptr,nullptr);
+        if (!playback || !SDL_PutAudioStreamData(playback,bytes,static_cast<int>(size)) || !SDL_FlushAudioStream(playback)
+            || !SDL_ResumeAudioStreamDevice(playback)) state.error = "Playback failed. " + std::string(SDL_GetError());
+        SDL_free(bytes);
+    }
+#ifdef TPL_TESTING
+    if (testing) {
+        if (std::exchange(capture.record_request,false)) capture.begin(state.settings.seconds,"Studio");
+        if (capture.recording()) {
+            std::array<int16_t,2400> fixture{};
+            capture.ingest(fixture);
+        }
+        save_clip();
+    }
+#endif
     // Theme and scale changes requested during the last frame land here,
     // between frames, where replacing the style is safe.
     ui::pump_appearance(state.settings.theme, state.settings.ui_scale, state.dpi_scale);
@@ -311,6 +338,7 @@ int Desktop::shutdown() {
 #ifdef TPL_TESTING
     ImGuiTestEngine_Stop(engine);
 #endif
+    SDL_DestroyAudioStream(playback);
     pendant.close(state);
     persist(true);
     ImGui_ImplSDLRenderer3_Shutdown();
