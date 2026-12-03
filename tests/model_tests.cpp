@@ -40,6 +40,7 @@ static void settings_round_trip() {
     Settings original;
     original.theme = 3;
     original.seconds = 37;
+    original.recording_format = RecordingFormat::Ogg;
     original.output_device = "Speakers (USB = stereo)";
     original.playback_volume = 150;
     original.ui_scale = 1.5f;
@@ -120,8 +121,7 @@ int main() {
     CHECK(!c.rec_light_on());
     CHECK(c.pending_save && c.clip.size() == 48000);
     CHECK(c.received == 50000 && c.peak > 0.03f);
-    const auto wav = encode_wav(c);
-    CHECK(wav.starts_with("RIFF") && wav.find("No GPS fix") != wav.npos);
+    CHECK(annotation_comment(c) == "Pendant | No GPS fix");
     c.pending_save = false;
     c.target = 0;
     c.button(true, 1);
@@ -133,6 +133,13 @@ int main() {
     CHECK(nav.receive("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"));
     CHECK(nav.fix && nav.used == 8 && std::abs(nav.latitude-48.1173) < 0.00001);
     CHECK(!nav.receive("$GPGGA,broken*00"));
+    Capture::Annotation tagged;
+    read_annotation_comment("Pendant | GPS -33.8567000, -70.1234000; altitude 1.0 m; UTC 12:00:00",tagged);
+    CHECK(tagged.map_url == "https://www.google.com/maps/search/?api=1&query=-33.8567000%2C-70.1234000");
+    read_annotation_comment("Pendant | GPS 91.0, 15.0; altitude 0 m",tagged);
+    CHECK(tagged.map_url.empty());
+    read_annotation_comment("Pendant | No GPS fix",tagged);
+    CHECK(tagged.map_url.empty());
     log_is_bounded();
     std::printf(failures ? "model tests: %d failure(s)\n" : "model tests: all passed\n", failures);
     return failures ? 1 : 0;

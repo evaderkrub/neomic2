@@ -9,6 +9,14 @@
 namespace tpl::app {
 
 constexpr int sample_rate = 48000;
+enum class RecordingFormat { Wav, Mp3, Ogg };
+struct FormatChoice { RecordingFormat format; const char* label; const char* extension; };
+inline constexpr FormatChoice recording_formats[] = {
+    {RecordingFormat::Wav,"WAV",".wav"}, {RecordingFormat::Mp3,"MP3",".mp3"}, {RecordingFormat::Ogg,"Ogg Vorbis",".ogg"}
+};
+constexpr const FormatChoice& format_choice(RecordingFormat format) {
+    return recording_formats[static_cast<size_t>(format)];
+}
 struct Satellite { int id, elevation, azimuth, signal; };
 struct Navigation {
     bool fix = false;
@@ -39,6 +47,7 @@ struct Capture {
     bool record_request = false, lamp_request = false, beep_request = false, folder_request = false;
     std::string serial, gps_port, audio_status = "Looking for microphone", io_status = "Looking for pendant";
     Navigation nav, clip_nav;
+    RecordingFormat clip_format = RecordingFormat::Wav;
     std::string trigger;
     size_t target = 0;
     std::vector<int16_t> clip;
@@ -52,12 +61,11 @@ struct Capture {
     bool rec_light_on() const {
         return recording() && (clip.size() / (sample_rate / 2)) % 2 == 0;
     }
-    bool begin(int seconds, std::string_view source);
+    bool begin(int seconds, std::string_view source, RecordingFormat format = RecordingFormat::Wav);
     void ingest(std::span<const int16_t> samples);
     void finish();
-    void button(bool down, int seconds);
+    void button(bool down, int seconds, RecordingFormat format = RecordingFormat::Wav);
 };
-std::string encode_wav(const Capture& capture);
 std::string google_maps_url(double latitude, double longitude);
 std::string annotation_comment(const Capture& capture);
 void read_annotation_comment(std::string_view comment, Capture::Annotation& take);

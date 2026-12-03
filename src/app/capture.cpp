@@ -68,17 +68,18 @@ bool Navigation::receive(std::string_view line) {
     return true;
 }
 
-bool Capture::begin(int seconds, std::string_view source) {
+bool Capture::begin(int seconds, std::string_view source, RecordingFormat format) {
     if (!audio || pending_save || recording() || seconds < 1 || seconds > 120) return false;
     target = static_cast<size_t>(seconds) * sample_rate;
     clip.clear();
     clip.reserve(target);
     clip_nav = nav;
+    clip_format = format;
     trigger = source;
     return true;
 }
-void Capture::button(bool down, int seconds) {
-    if (down && !pressed) begin(seconds, "Pendant");
+void Capture::button(bool down, int seconds, RecordingFormat format) {
+    if (down && !pressed) begin(seconds, "Pendant",format);
     pressed = down;
 }
 void Capture::finish() {
@@ -185,23 +186,4 @@ void read_annotation_comment(std::string_view comment, Capture::Annotation& take
         take.map_url = google_maps_url(latitude,longitude);
 }
 
-std::string encode_wav(const Capture& c) {
-    std::string out;
-    auto word = [&](uint32_t value, int bytes) {
-        for (int i = 0; i < bytes; ++i) out.push_back(static_cast<char>((value >> (8*i)) & 255));
-    };
-    const std::string note = annotation_comment(c);
-    const auto note_bytes = static_cast<uint32_t>(note.size()+1);
-    const auto padded = note_bytes + (note_bytes & 1);
-    const auto bytes = static_cast<uint32_t>(c.clip.size()*2);
-    out.reserve(64 + padded + bytes);
-    out += "RIFF"; word(56+padded+bytes,4); out += "WAVEfmt "; word(16,4);
-    word(1,2); word(1,2); word(sample_rate,4); word(sample_rate*2,4); word(2,2); word(16,2);
-    out += "LIST"; word(12+padded,4); out += "INFOICMT"; word(note_bytes,4);
-    out += note; out.append(padded-note.size(),'\0');
-    out += "data"; word(bytes,4);
-    for (int16_t sample : c.clip) word(static_cast<uint16_t>(sample),2);
-    return out;
 }
-}
-

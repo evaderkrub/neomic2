@@ -1,5 +1,6 @@
 #include "platform/playback.h"
 #include "platform/platform.h"
+#include "platform/pendant.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -86,15 +87,12 @@ void Playback::update(app::AppState& s, const std::filesystem::path& directory) 
             }
             start(s,device,{SDL_AUDIO_F32,1,rate},samples.data(),sizeof(samples),"Test tone");
         } else {
-            const auto path = path_to_utf8(directory / path_from_utf8(file));
             SDL_AudioSpec format{};
-            Uint8* samples = nullptr;
-            Uint32 bytes = 0;
-            if (!SDL_LoadWAV(path.c_str(),&format,&samples,&bytes))
-                s.error = "Could not read " + file + ". " + SDL_GetError();
-            else if (!bytes || bytes > static_cast<Uint32>(std::numeric_limits<int>::max())) s.error = "The recording is empty or too large to play.";
-            else start(s,device,format,samples,static_cast<int>(bytes),file);
-            SDL_free(samples);
+            std::vector<int16_t> samples;
+            std::string detail;
+            if (!read_recording(directory / path_from_utf8(file),format,samples,detail))
+                s.error = "Could not play " + file + ". " + detail;
+            else start(s,device,format,samples.data(),static_cast<int>(samples.size()*sizeof(int16_t)),file);
         }
     }
     if (!stream) return;

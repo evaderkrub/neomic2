@@ -144,6 +144,39 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(s.capture.beep_request);
     });
 
+    add("compressed_formats_record_reopen_and_play", [](ImGuiTestContext* ctx) {
+        reset(ctx);
+        auto& s = state(ctx);
+        s.settings.seconds = 1;
+        IM_CHECK(s.capture.nav.receive("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"));
+        for (const auto format : {app::RecordingFormat::Mp3,app::RecordingFormat::Ogg}) {
+            const auto& choice = app::format_choice(format);
+            const auto before = s.capture.saved_files.size();
+            ctx->SetRef(ui::kHomeWindow);
+            ctx->ComboClick((std::string("Format/") + choice.label).c_str());
+            IM_CHECK(s.settings.recording_format == format);
+            ctx->ItemClick("###Record annotation");
+            for (int frame=0; frame<80 && s.capture.saved_files.size()==before; ++frame) ctx->Yield();
+            IM_CHECK_EQ(s.capture.saved_files.size(),before+1);
+            const auto clip = s.capture.saved_files.back();
+            IM_CHECK(clip.name.ends_with(choice.extension));
+            const auto directory = std::filesystem::path(SDL_GetBasePath())/"recordings";
+            app::Capture reloaded;
+            platform::load_annotations(reloaded,directory);
+            IM_CHECK(std::ranges::any_of(reloaded.saved_files,[&](const auto& take) {
+                return take.name == clip.name && take.source == "Studio" && std::abs(take.seconds-1.0f)<0.05f &&
+                    take.map_url == "https://www.google.com/maps/search/?api=1&query=48.1173000%2C11.5166667";
+            }));
+            ctx->SetRef(ui::kLogWindow);
+            ctx->ItemClick("**/###Play");
+            ctx->Yield(3);
+            IM_CHECK(s.playback.playing == clip.name);
+            ctx->ItemClick("**/###Stop");
+            std::filesystem::remove(directory/clip.name);
+            s.capture.saved_files.clear();
+        }
+    });
+
     add("pendant_edge_records_one_geotagged_take", [](ImGuiTestContext* ctx) {
         reset(ctx);
         auto& s=state(ctx);

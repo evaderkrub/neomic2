@@ -1,0 +1,6 @@
+{
+  "name": "mic2-studio",
+  "version-string": "0.1.0",
+  "builtin-baseline": "020c8202737fb3ae3bfef5dd78ca537137be0ea0",
+  "dependencies": ["libsndfile"]
+}

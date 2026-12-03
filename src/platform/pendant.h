@@ -27,6 +27,8 @@ private:
     bool first_button = true;
     bool lamp_test_level = false;
 };
+bool read_recording(const std::filesystem::path& path, SDL_AudioSpec& format,
+                    std::vector<int16_t>& samples, std::string& error);
 bool store_annotation(app::Capture& c, const std::filesystem::path& directory, std::string& error);
 bool show_recordings(const std::filesystem::path& directory, std::string& error);
 }

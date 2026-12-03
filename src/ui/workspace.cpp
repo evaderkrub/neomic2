@@ -234,6 +234,14 @@ void home_window(app::AppState& s) {
         ImGui::SameLine();
         ImGui::TextDisabled("Duration");
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Time recorded after each trigger");
+        if (ImGui::GetContentRegionAvail().x > em(27)) ImGui::SameLine(0,em(1));
+        ImGui::SetNextItemWidth(em(8));
+        if (ImGui::BeginCombo("Format",app::format_choice(s.settings.recording_format).label)) {
+            for (const auto& choice : app::recording_formats)
+                if (ImGui::Selectable(choice.label,choice.format == s.settings.recording_format))
+                    s.settings.recording_format = choice.format;
+            ImGui::EndCombo();
+        }
     }
     muted(c.audio && c.io ? "Press the pendant button to capture a voice annotation." : c.audio_status.c_str());
     ImGui::End();

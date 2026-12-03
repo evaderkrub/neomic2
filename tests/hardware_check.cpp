@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <algorithm>
 #include <utility>
 
 int main() {
@@ -36,6 +37,7 @@ int main() {
         const auto dir = std::filesystem::temp_directory_path()/"mic2-studio-hardware-check";
         std::string error;
         const auto expected = c.clip;
+        auto compressed_take = c;
         if (platform::store_annotation(c,dir,error)) {
             device.annotation_saved(c);
             const auto deadline = SDL_GetTicks() + 500;
@@ -59,6 +61,24 @@ int main() {
         }
         std::printf("WAV file round-trip: %s %s\n",disk_ok ? "passed" : "failed",error.c_str());
         std::printf("Completion buzzer pin: on %d, returned off %d\n",heard_pulse,pulse_ended);
+        for (const auto format : {app::RecordingFormat::Mp3,app::RecordingFormat::Ogg}) {
+            compressed_take.clip = expected;
+            compressed_take.clip_format = format;
+            bool ok = platform::store_annotation(compressed_take,dir,error);
+            if (ok) {
+                const auto path = dir / compressed_take.saved_files.back().name;
+                SDL_AudioSpec spec{};
+                std::vector<int16_t> decoded;
+                ok = platform::read_recording(path,spec,decoded,error) && spec.channels == 1 &&
+                     spec.freq == app::sample_rate && decoded.size() == expected.size();
+                if (std::ranges::any_of(expected,[](auto v){ return v > 100 || v < -100; }))
+                    ok = ok && std::ranges::any_of(decoded,[](auto v){ return v != 0; });
+                std::error_code ec;
+                std::filesystem::remove(path,ec);
+            }
+            std::printf("%s microphone round-trip: %s %s\n",app::format_choice(format).label,ok ? "passed" : "failed",error.c_str());
+            disk_ok = disk_ok && ok;
+        }
     }
     device.close(s);
     SDL_Quit();

@@ -9,7 +9,14 @@ $dev = Join-Path $installation 'Common7/Tools/Launch-VsDevShell.ps1'
 & $dev -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 Push-Location $PSScriptRoot
 try {
-    cmake --preset $Configuration
+    # CMake records its toolchain on the first configure. Migrate older Studio
+    # build caches without touching the staged application or its recordings.
+    $cachePath = "C:/buildfiles/$(Split-Path $PSScriptRoot -Leaf)/$Configuration/CMakeCache.txt"
+    $configureOptions = @()
+    if ((Test-Path $cachePath) -and !(Select-String -LiteralPath $cachePath -Pattern '^VCPKG_INSTALLED_DIR:' -Quiet)) {
+        $configureOptions += '--fresh'
+    }
+    cmake --preset $Configuration @configureOptions
     if ($LASTEXITCODE) { throw 'CMake configuration failed.' }
     cmake --build --preset $Configuration --parallel
     if ($LASTEXITCODE) { throw 'Build failed.' }

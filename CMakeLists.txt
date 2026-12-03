@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 cmake_policy(SET CMP0091 NEW)
+if(CMAKE_HOST_WIN32)
+  if(NOT CMAKE_TOOLCHAIN_FILE)
+    find_file(CMAKE_TOOLCHAIN_FILE vcpkg.cmake
+      HINTS "$ENV{VCPKG_ROOT}/scripts/buildsystems" "$ENV{VSINSTALLDIR}/VC/vcpkg/scripts/buildsystems" REQUIRED)
+  endif()
+  set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "Static Windows codecs")
+endif()
 # Renaming the app: change the project name and APP_DISPLAY_NAME here; every
 # window title, log line and staged folder follows from these two values.
 project(neomic2 VERSION 0.1.0 LANGUAGES C CXX)
@@ -69,6 +76,8 @@ if(WIN32)
     URL_HASH SHA256=ebd82d23ae0cbbf0fb65ad0310b474e45ddfdece8aa03a34130c59c04333c701 DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
   FetchContent_MakeAvailable(ftdi)
   add_library(mic_device STATIC src/platform/pendant.cpp src/platform/recordings.cpp)
+  find_package(SndFile CONFIG REQUIRED)
+  target_link_libraries(mic_device PRIVATE SndFile::sndfile)
   target_compile_definitions(mic_device PRIVATE FTD2XX_STATIC)
   target_include_directories(mic_device SYSTEM PRIVATE "${ftdi_SOURCE_DIR}/vendor/windows")
   target_link_libraries(mic_device PUBLIC app_core SDL3::SDL3-static PRIVATE
@@ -86,6 +95,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE assets/icons)
 app_warnings(${PROJECT_NAME})
 # Everything the app needs at runtime is staged into this one folder.
 set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STAGE_DIR}")
+foreach(codec IN ITEMS libsndfile libogg libvorbis mp3lame mpg123 opus libflac)
+  configure_file("${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${codec}/copyright"
+    "${STAGE_DIR}/assets/licenses/${codec}.txt" COPYONLY)
+endforeach()
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"

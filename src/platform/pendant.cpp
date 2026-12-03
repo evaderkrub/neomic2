@@ -191,7 +191,7 @@ void Pendant::update(app::AppState& s) {
         } while (bytes == sizeof(buffer));
         if (bytes < 0 || (now >= last_audio && now - last_audio > 2500)) disconnect_audio(c);
     }
-    if (std::exchange(c.record_request,false)) c.begin(s.settings.seconds,"Studio");
+    if (std::exchange(c.record_request,false)) c.begin(s.settings.seconds,"Studio",s.settings.recording_format);
     if (!controller) return;
     if (std::exchange(c.lamp_request,false)) { lamp_test_level = !c.nav.fix; lamp_end = now+1200; }
     if (std::exchange(c.beep_request,false)) beep_end = now+120;
@@ -208,7 +208,7 @@ void Pendant::update(app::AppState& s) {
     c.buzz = (pins & 1) != 0;
     const bool down = (pins & 2) != 0;
     if (first_button) { c.pressed = down; first_button = false; }
-    c.button(down,s.settings.seconds);
+    c.button(down,s.settings.seconds,s.settings.recording_format);
     c.io_status = down ? "Pressed" : "Ready";
 }
 void Pendant::annotation_saved(app::Capture& c) {

@@ -278,9 +278,10 @@ bool Desktop::frame() {
 #ifdef TPL_TESTING
     if (testing) {
         auto& capture = state.capture;
-        if (std::exchange(capture.record_request,false)) capture.begin(state.settings.seconds,"Studio");
+        if (std::exchange(capture.record_request,false)) capture.begin(state.settings.seconds,"Studio",state.settings.recording_format);
         if (capture.recording()) {
             std::array<int16_t,2400> fixture{};
+            for (size_t i = 0; i < fixture.size(); ++i) fixture[i] = (i/48)%2 ? 3200 : -3200;
             capture.ingest(fixture);
         }
         save_clip();

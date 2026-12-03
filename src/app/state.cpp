@@ -21,6 +21,7 @@ std::string serialize_settings(const Settings& s) {
     std::string out;
     out += "theme=" + std::to_string(s.theme) + "\n";
     out += "seconds=" + std::to_string(s.seconds) + "\n";
+    out += std::string("recording_format=") + format_choice(s.recording_format).extension + "\n";
     out += "output_device=" + s.output_device + "\n";
     out += "playback_volume=" + std::to_string(s.playback_volume) + "\n";
     // Stored as a whole percentage so the file round-trips exactly.
@@ -75,6 +76,10 @@ bool parse_settings(std::string_view text, Settings& out, std::string& error) {
             parsed.ui_scale = clamp_scale(static_cast<float>(percent) / 100.0f);
         } else if (key == "seconds") {
             if (!parse_int(value, parsed.seconds) || parsed.seconds < 1 || parsed.seconds > 120) return fail("seconds must be between 1 and 120.");
+        } else if (key == "recording_format") {
+            auto found = std::ranges::find(recording_formats,value,&FormatChoice::extension);
+            if (found == std::end(recording_formats)) return fail("unknown recording format.");
+            parsed.recording_format = found->format;
         } else if (key == "output_device") {
             parsed.output_device = value;
         } else if (key == "playback_volume") {
