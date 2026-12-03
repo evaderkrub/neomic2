@@ -48,6 +48,9 @@ struct Capture {
     bool pending_save = false;
     bool retry_save = false;
     bool recording() const { return target > 0 && !pending_save; }
+    bool rec_light_on() const {
+        return recording() && (clip.size() / (sample_rate / 2)) % 2 == 0;
+    }
     bool begin(int seconds, std::string_view source);
     void ingest(std::span<const int16_t> samples);
     void finish();

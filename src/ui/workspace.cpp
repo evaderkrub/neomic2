@@ -206,7 +206,9 @@ void home_window(app::AppState& s) {
     signal_display(c);
     ImGui::Spacing();
     if (c.recording()) {
-        ImGui::TextColored(col(p.danger),ICON_MD_FIBER_MANUAL_RECORD "  Recording");
+        ImGui::TextColored(col(c.rec_light_on() ? p.danger : p.textFaint),ICON_MD_FIBER_MANUAL_RECORD);
+        ImGui::SameLine();
+        ImGui::TextUnformatted("REC");
         ImGui::SameLine();
         char progress[64];
         std::snprintf(progress,sizeof(progress),"%.1f / %.0f s",static_cast<double>(c.clip.size())/app::sample_rate,static_cast<double>(c.target)/app::sample_rate);

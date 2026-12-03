@@ -111,7 +111,11 @@ int main() {
     c.audio = true;
     c.button(true, 1);
     std::vector<int16_t> samples(50000, 1234);
-    c.ingest(samples);
+    CHECK(c.rec_light_on());
+    c.ingest(std::span(samples).first(sample_rate / 2));
+    CHECK(c.recording() && !c.rec_light_on());
+    c.ingest(std::span(samples).subspan(sample_rate / 2));
+    CHECK(!c.rec_light_on());
     CHECK(c.pending_save && c.clip.size() == 48000);
     CHECK(c.received == 50000 && c.peak > 0.03f);
     const auto wav = encode_wav(c);
