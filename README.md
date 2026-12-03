@@ -2,6 +2,10 @@
 
 A native Windows x64 recording desk for the Intrepid neoVI MIC 2. Press the pendant button once to save a timed voice annotation. The microphone waveform, spectrogram and GPS receiver stay visible while you work.
 
+[neoVI MIC 2 product page at Intrepid Control Systems](https://intrepidcs.com/products/accessories/neovi-mic-2/) · [MIC 2 Studio on GitHub](https://github.com/evaderkrub/neomic2)
+
+![MIC 2 Studio recording a voice annotation with a live waveform, spectrogram and GPS satellite view. The coordinates are obscured.](docs/screenshot.png)
+
 ## Record an annotation
 
 1. Connect one MIC 2 and launch `neomic2.exe`. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
@@ -55,4 +59,4 @@ It samples the trigger pin, pulses the buzzer and GPS light, reads back their pi
 | `tests/` | Model, UI and hardware checks |
 | `assets/` | Fonts, icons and licenses |
 
-MIT license. Third-party components retain their own licenses in `assets/licenses/`.
+[MIT License](LICENSE). Third-party components retain their own licenses in `assets/licenses/`.

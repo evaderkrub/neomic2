@@ -89,6 +89,8 @@ else()
 endif()
 
 set(STAGE_DIR "${CMAKE_BINARY_DIR}/portable/${PROJECT_NAME}")
+configure_file(docs/screenshot.png "${STAGE_DIR}/docs/screenshot.png" COPYONLY)
+configure_file(LICENSE "${STAGE_DIR}/LICENSE" COPYONLY)
 set_source_files_properties(src/platform/app.rc PROPERTIES
   OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app.ico")
 add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} src/platform/app.rc)

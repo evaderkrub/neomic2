@@ -5,6 +5,7 @@
 imgui.ini
 layout.ini
 settings.ini
+recordings/
 *.log
 build/
 out/
