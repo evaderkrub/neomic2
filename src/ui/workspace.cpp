@@ -247,7 +247,8 @@ void inspector_window(app::AppState& s) {
     ImGui::Spacing();
     data_row("USB link",c.serial.empty() ? "Disconnected" : "Connected");
     data_row("Trigger",c.io_status.c_str());
-    data_row("Audio stream",c.audio ? "Active" : "Offline");
+    data_row("Microphone",c.audio ? "Streaming" : "Offline");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Live monitoring keeps the USB audio stream open.");
     data_row("GPS light",c.led ? "On" : "Off");
     ImGui::BeginDisabled(!c.io);
     if (ImGui::Button(ICON_MD_WB_INCANDESCENT "  Test light###Test light")) c.lamp_request=true;
@@ -259,14 +260,14 @@ void inspector_window(app::AppState& s) {
     heading(c.nav.fix ? "Position locked" : c.gps_port.empty() ? "GPS offline" : "Acquiring fix",1.35f);
     satellite_display(c.nav);
     data_row("Receiver",c.gps_port.empty() ? "Unavailable" : c.gps_port.c_str());
-    data_row("UTC",c.nav.utc.empty() ? "?" : c.nav.utc.c_str());
+    data_row("UTC",c.nav.utc.empty() ? "--" : c.nav.utc.c_str());
     char value[64];
-    if (c.nav.fix) std::snprintf(value,sizeof(value),"%.6f?",c.nav.latitude);
-    data_row("Latitude",c.nav.fix ? value : "?");
-    if (c.nav.fix) std::snprintf(value,sizeof(value),"%.6f?",c.nav.longitude);
-    data_row("Longitude",c.nav.fix ? value : "?");
+    if (c.nav.fix) std::snprintf(value,sizeof(value),"%.6f\xC2\xB0",c.nav.latitude);
+    data_row("Latitude",c.nav.fix ? value : "--");
+    if (c.nav.fix) std::snprintf(value,sizeof(value),"%.6f\xC2\xB0",c.nav.longitude);
+    data_row("Longitude",c.nav.fix ? value : "--");
     if (c.nav.fix) std::snprintf(value,sizeof(value),"%.1f m",c.nav.altitude);
-    data_row("Altitude",c.nav.fix ? value : "?");
+    data_row("Altitude",c.nav.fix ? value : "--");
     ImGui::End();
 }
 

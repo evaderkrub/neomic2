@@ -246,6 +246,7 @@ bool Desktop::frame() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
+        if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) pendant.audio_removed(event.adevice.which,state.capture);
         if (event.type == SDL_EVENT_QUIT) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) state.dpi_scale = SDL_GetWindowDisplayScale(window);

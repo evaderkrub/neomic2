@@ -104,7 +104,7 @@ void Pendant::discover(app::Capture& c) {
         SDL_AudioSpec format{SDL_AUDIO_S16,1,app::sample_rate};
         if (matches == 1) stream = SDL_OpenAudioDeviceStream(candidate,&format,nullptr,nullptr);
         if (stream && SDL_ResumeAudioStreamDevice(stream)) {
-            audio_device = candidate;
+            input_device = candidate;
             last_audio = SDL_GetTicks();
             c.audio = true;
             c.audio_status = found.microphone;
@@ -126,10 +126,13 @@ void Pendant::discover(app::Capture& c) {
         }
     }
 }
+void Pendant::audio_removed(SDL_AudioDeviceID id, app::Capture& c) {
+    if (id == input_device && stream) disconnect_audio(c);
+}
 void Pendant::disconnect_audio(app::Capture& c) {
+    input_device = 0;
     if (stream) SDL_DestroyAudioStream(stream);
     stream = nullptr;
-    audio_device = 0;
     c.audio = false;
     c.peak = c.rms = 0;
     c.audio_status = "Waiting for microphone";
@@ -190,10 +193,10 @@ void Pendant::update(app::AppState& s) {
     bool starting = !c.recording();
     if (std::exchange(c.record_request,false)) c.begin(s.settings.seconds,"Studio");
     if (!controller) return;
-    if (std::exchange(c.lamp_request,false)) lamp_end = now+1200;
+    if (std::exchange(c.lamp_request,false)) { lamp_test_level = !c.nav.fix; lamp_end = now+1200; }
     if (std::exchange(c.beep_request,false)) beep_end = now+120;
     // CBUS0 and CBUS2 are outputs. CBUS1 remains an input in every write.
-    const auto output = [&]() { return 0x50 | ((now < lamp_end || c.nav.fix) ? 4 : 0) | (now < beep_end ? 1 : 0); };
+    const auto output = [&]() { return 0x50 | ((now < lamp_end ? lamp_test_level : c.nav.fix) ? 4 : 0) | (now < beep_end ? 1 : 0); };
     const int desired = output();
     if (desired != last_output && FT_SetBitMode(controller,static_cast<UCHAR>(desired),0x20) != FT_OK) {
         disconnect_io(c); return;

@@ -54,6 +54,7 @@ void signal_display(const app::Capture& c) {
     caption(d,p.x+em*.7f,mid-em*.42f,"0");
     char value[24]; std::snprintf(value,sizeof(value),"%.2f",1.0f/gain);
     caption(d,p.x+em*.7f,top,value);
+    std::snprintf(value,sizeof(value),"-%.2f",1.0f/gain);
     caption(d,p.x+em*.7f,top+wave_h-em*.75f,value);
     const int bins=std::clamp(static_cast<int>(width/2.0f),1,static_cast<int>(c.scope.size()));
     const float step=width/bins;

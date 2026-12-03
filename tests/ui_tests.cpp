@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace tpl;
@@ -113,6 +114,38 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(s.capture.lamp_request);
         ctx->ItemClick("###Beep");
         IM_CHECK(s.capture.beep_request);
+    });
+
+    add("pendant_edge_records_one_geotagged_take", [](ImGuiTestContext* ctx) {
+        reset(ctx);
+        auto& s=state(ctx);
+        auto& c=s.capture;
+        s.settings.seconds=1;
+        IM_CHECK(c.nav.receive("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"));
+        c.button(true,s.settings.seconds);
+        for (int frame=0;frame<60;++frame) {
+            c.button(true,s.settings.seconds);
+            ctx->Yield();
+        }
+        IM_CHECK_EQ(c.saved_files.size(),1u);
+        IM_CHECK(!c.recording() && c.saved_files.back().source=="Pendant" && c.saved_files.back().fix);
+        const auto path=std::filesystem::path(SDL_GetBasePath())/"recordings"/c.saved_files.back().name;
+        std::ifstream file(path,std::ios::binary);
+        std::string wav((std::istreambuf_iterator<char>(file)),{});
+        IM_CHECK(wav.find("GPS 48.1173000, 11.5166667")!=wav.npos);
+        file.close();
+        std::filesystem::remove(path);
+    });
+
+    add("offline_recording_control_is_disabled", [](ImGuiTestContext* ctx) {
+        reset(ctx);
+        auto& c=state(ctx).capture;
+        c.audio=c.io=false;
+        c.audio_status="Waiting for microphone";
+        ctx->Yield(2);
+        ctx->SetRef(ui::kHomeWindow);
+        ctx->ItemClick("###Record annotation");
+        IM_CHECK(!c.record_request && !c.recording() && c.saved_files.empty());
     });
 
     add("about_box_is_modal", [](ImGuiTestContext* ctx) {
