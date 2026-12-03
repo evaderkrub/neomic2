@@ -1,4 +1,6 @@
 #include "platform/platform.h"
+#include "platform/pendant.h"
+#include <utility>
 #include "app_info.h"
 #include "app/state.h"
 #include "ui/theme.h"
@@ -102,6 +104,9 @@ bool load_fonts(const std::filesystem::path& base) {
 
 struct Desktop {
     app::AppState state;
+    Pendant pendant;
+    bool save_failed = false;
+    void save_clip();
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     bool testing = false;
@@ -139,6 +144,7 @@ bool Desktop::init(int argc, char** argv) {
     testing = true;
 #endif
     if (!SDL_Init(SDL_INIT_VIDEO)) { fail(APP_DISPLAY_NAME, SDL_GetError()); return false; }
+    if (!testing && !SDL_InitSubSystem(SDL_INIT_AUDIO)) state.capture.audio_status = SDL_GetError();
     base = executable_directory();
 
     // Tests always start from defaults so a developer's own settings cannot
@@ -223,6 +229,17 @@ void Desktop::persist(bool force) {
     }
 }
 
+void Desktop::save_clip() {
+    auto& c = state.capture;
+    if (!c.pending_save || (save_failed && !c.retry_save)) return;
+    c.retry_save = false;
+    save_failed = !store_annotation(c,base / "recordings",state.error);
+    if (!save_failed) {
+        state.status = "Saved " + c.saved_files.back();
+        app::add_log(state,app::LogEntry::Level::Success,state.status);
+    }
+}
+
 bool Desktop::frame() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -230,6 +247,16 @@ bool Desktop::frame() {
         if (event.type == SDL_EVENT_QUIT) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) state.dpi_scale = SDL_GetWindowDisplayScale(window);
+    }
+    if (!testing) {
+        pendant.update(state);
+        save_clip();
+        if (std::exchange(state.capture.folder_request,false)) show_recordings(base / "recordings",state.error);
+        if (state.quit_requested && state.capture.recording()) { state.capture.finish(); save_clip(); }
+        if (state.quit_requested && save_failed) {
+            state.quit_requested = false;
+            state.error = "The annotation is still in memory. Retry saving or discard it before closing.";
+        }
     }
     // Theme and scale changes requested during the last frame land here,
     // between frames, where replacing the style is safe.
@@ -284,6 +311,7 @@ int Desktop::shutdown() {
 #ifdef TPL_TESTING
     ImGuiTestEngine_Stop(engine);
 #endif
+    pendant.close(state);
     persist(true);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
