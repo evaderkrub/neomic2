@@ -1,0 +1,4 @@
+# Allow the active desktop user to control the MIC 2 FTDI GPIO and read GPS.
+# The application also checks the MIC 2 hub before opening these interfaces.
+SUBSYSTEM=="usb", ATTR{idVendor}=="093c", ATTR{idProduct}=="0601", ATTRS{idVendor}=="0424", ATTRS{idProduct}=="2514", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1546", ATTRS{idProduct}=="01a[0-9a-f]", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

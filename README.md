@@ -1,6 +1,6 @@
 # MIC 2 Studio
 
-A native Windows x64 recording desk for the Intrepid neoVI MIC 2. Press the pendant button once to save a timed voice annotation. The microphone waveform, spectrogram and GPS receiver stay visible while you work.
+A native Windows and Linux recording desk for the Intrepid neoVI MIC 2. Press the pendant button once to save a timed voice annotation. The microphone waveform, spectrogram and GPS receiver stay visible while you work.
 
 [neoVI MIC 2 product page at Intrepid Control Systems](https://intrepidcs.com/products/accessories/neovi-mic-2/) · [MIC 2 Studio on GitHub](https://github.com/evaderkrub/neomic2)
 
@@ -8,10 +8,10 @@ A native Windows x64 recording desk for the Intrepid neoVI MIC 2. Press the pend
 
 ## Record an annotation
 
-1. Connect one MIC 2 and launch `neomic2.exe`. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
+1. Connect one MIC 2 and launch `neomic2.exe` on Windows or `./run.sh` on Linux. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
 2. Set **Duration** (1–120 seconds) and **Format** beside the record button. WAV saves the original PCM samples. MP3 and Ogg Vorbis produce smaller, lossy files. Studio starts with 10 seconds and WAV, then remembers your choices.
 3. Press the physical trigger or click **Record annotation**. Studio’s red **REC** dot flashes once per second during the take. The pendant beeps once when the recording has been saved. Holding the button produces one clip. Presses during that clip are ignored.
-4. In **Pendant → Audio output**, choose your speakers and click **Test** to hear a short tone. **System default** follows Windows. The volume slider adjusts Studio playback from 0% to 200% and the app remembers both settings. Click **Play** beside a saved take to listen, or **Stop** to end playback. Studio lists earlier takes when it reopens.
+4. In **Pendant → Audio output**, choose your speakers and click **Test** to hear a short tone. **System default** follows your desktop’s audio output. The volume slider adjusts Studio playback from 0% to 200% and the app remembers both settings. Click **Play** beside a saved take to listen, or **Stop** to end playback. Studio lists earlier takes when it reopens.
 
 Recordings use 48 kHz mono audio and are saved in `recordings/` beside the executable. All three formats embed a comment with the trigger source and the GPS position at the start of the take when a fix was available. A missing fix is recorded explicitly. Closing Studio or losing the audio input during a take saves the samples received. A failed write keeps the audio in memory and offers a retry.
 
@@ -23,15 +23,44 @@ The waveform shows the last three seconds. Display gain adjusts to quiet audio a
 
 The navigation panel reports receiver port, UTC, latitude, longitude, altitude and satellite counts. The sky view plots reported azimuth and elevation. The GPS light follows the current fix. **Test light** briefly reverses it and **Beep** pulses the buzzer. USB link and recording are hardware indicators. Live monitoring keeps the audio stream active between annotations. [Intrepid MIC 2 interface](https://github.com/intrepidcs/mic2) · [Hardware guide](https://guide.intrepidcs.com/docs/neoVI-MIC2/A-Tour-of-neoVI-MIC-2.html)
 
-Studio finds the audio endpoint, GPIO controller and optional u-blox receiver under the same USB hub. It opens the controller by serial number and discovers the receiver's COM port. A pendant without GPS can still record audio. Windows needs a working MIC 2/FTDI device driver and microphone access for desktop apps.
+Studio finds the audio endpoint, GPIO controller and optional u-blox receiver under the same USB hub. It opens the controller by serial number and discovers the receiver’s serial port. A pendant without GPS can still record audio. Windows needs a working MIC 2/FTDI device driver and microphone access for desktop apps.
 
 **View** contains themes, docking layout and interface scaling from 70% to 200%. Ctrl+mouse wheel also changes scale. F1 opens the modal About box. The executable's directory must be writable for settings and recordings.
 
-## Portable release
+## Portable Windows release
 
 Copy the whole `portable/neomic2/` folder to a Windows x64 PC and launch `neomic2.exe`. The application statically links its recording and playback codecs through libsndfile, along with SDL3, Dear ImGui, FTDI D2XX and the Microsoft C runtime. Fonts and notices are staged under `assets/`.
 
 ## Build and test
+
+### Linux
+
+Use a current Linux desktop with GCC 13 or later (C++20 `std::format`), CMake 3.24+, Ninja, libsndfile 1.1+ with MP3/Vorbis support, libftdi1 1.5+, PulseAudio and ALSA development libraries. Wayland and X11 are supported. On Debian 13 or Ubuntu 24.04+, install dependencies and device permissions once:
+
+```bash
+sudo ./tools/linux/setup.sh
+```
+
+The script installs development packages and udev rules granting the active desktop user access to the pendant GPIO and GPS. Reconnect the MIC 2 if necessary. For other distributions, install equivalent packages and copy `tools/linux/70-neomic2.rules` into `/etc/udev/rules.d/`, then reload udev rules and reconnect. Headless users need equivalent USB/serial permissions through their system administrator; the desktop `uaccess` rules rely on an active local login.
+
+```bash
+./build.sh
+./run.sh
+```
+
+Release output is in `~/buildfiles/<project folder>/release/portable/neomic2/`. `./build.sh debug` builds and tests the debug configuration. The existing `release-unix` and `debug-unix` CMake presets also work directly. Builds download the pinned SDL and ImGui sources. With no display session, the build script runs UI checks using SDL’s dummy video and software renderer.
+
+Linux uses system libsndfile and libftdi libraries; this folder is **not a self-contained Linux distribution**. Keep its assets beside the executable and its directory writable. Audio runs through PulseAudio (including PipeWire’s PulseAudio service), with ALSA as a fallback. Studio identifies the MIC 2’s ALSA card through sysfs, then matches its recording endpoint. Enable the pendant’s input profile in your desktop sound settings if it reports no microphone. Only one pendant is supported; ambiguous inputs are rejected.
+
+The GPIO driver temporarily detaches only the pendant’s FTDI serial interface and reattaches it on close. Do not unload the system-wide `ftdi_sio` driver. GPS uses the kernel `cdc_acm` driver, usually `/dev/ttyACM0`. The UI reports serial access errors. With Studio closed and the GPS-equipped pendant connected, run:
+
+```bash
+~/buildfiles/neomic2/release/hardware_check
+```
+
+This checks live microphone capture, NMEA reception, GPIO light/buzzer feedback, and WAV/MP3/Ogg round trips. It briefly flashes the GPS light and sounds the buzzer; a sky fix is optional. Pass `--no-gps` to check a pendant without a GPS receiver. The normal CTest suite also checks Linux USB pairing, GPS serial behavior, concurrent recording saves, and the UI without requiring hardware.
+
+### Windows
 
 Use Visual Studio with the C++ workload, CMake 3.24 or later, Ninja and vcpkg. The build finds Visual Studio’s bundled vcpkg or a checkout specified by `VCPKG_ROOT`. The first configure builds the pinned `vcpkg.json` dependencies using the static Windows x64 triplet. The application uses the [C++20 SDL3 and docking ImGui template](https://github.com/evaderkrub/davecpptemplate).
 
@@ -54,7 +83,7 @@ It samples the trigger pin, pulses the buzzer and GPS light, reads back their pi
 | Directory | Contents |
 | --- | --- |
 | `src/app/` | Capture timing, waveform, FFT, GPS decoding, recording metadata and settings |
-| `src/platform/` | Windows hardware interfaces, frame loop, audio codecs and storage |
+| `src/platform/` | Windows/Linux hardware interfaces, frame loop, audio codecs and storage |
 | `src/ui/` | Instrument panels, dialogs and themes |
 | `tests/` | Model, UI and hardware checks |
 | `assets/` | Fonts, icons and licenses |

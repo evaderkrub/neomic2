@@ -287,7 +287,7 @@ void inspector_window(app::AppState& s) {
     section("NAVIGATION");
     heading(c.nav.fix ? "Position locked" : c.gps_port.empty() ? "GPS offline" : "Acquiring fix",1.35f);
     satellite_display(c.nav);
-    data_row("Receiver",c.gps_port.empty() ? "Unavailable" : c.gps_port.c_str());
+    data_row("Receiver",c.gps_port.empty() ? c.gps_status.c_str() : c.gps_port.c_str());
     data_row("UTC",c.nav.utc.empty() ? "--" : c.nav.utc.c_str());
     char value[64];
     if (c.nav.fix) std::snprintf(value,sizeof(value),"%.6f\xC2\xB0",c.nav.latitude);

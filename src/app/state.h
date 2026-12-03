@@ -26,7 +26,7 @@ struct Settings {
     int theme = 3;
     int seconds = 10;
     RecordingFormat recording_format = RecordingFormat::Wav;
-    std::string output_device; // Empty follows the Windows default.
+    std::string output_device; // Empty follows the system default.
     int playback_volume = 100;
     float ui_scale = 1.0f;
     bool show_home = true;

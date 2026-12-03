@@ -1,4 +1,4 @@
-// Opt-in integration check for a physical GPS-equipped pendant.
+// Opt-in integration check for a physical pendant (GPS required by default).
 #include "platform/pendant.h"
 #include <cstdio>
 #include <cstring>
@@ -6,8 +6,13 @@
 #include <algorithm>
 #include <utility>
 
-int main() {
+int main(int argc, char** argv) {
     using namespace tpl;
+    const bool require_gps = !(argc == 2 && std::strcmp(argv[1],"--no-gps") == 0);
+    if (argc > 1 && require_gps) {
+        std::fprintf(stderr,"Usage: hardware_check [--no-gps]\n");
+        return 2;
+    }
     if (!SDL_Init(SDL_INIT_AUDIO)) { std::fprintf(stderr,"%s\n",SDL_GetError()); return 1; }
     app::AppState s;
     platform::Pendant device;
@@ -17,7 +22,7 @@ int main() {
     s.settings.seconds = 1;
     while (SDL_GetTicks() < end) {
         device.update(s);
-        if (!started && c.audio && c.io && c.received > 1000 && c.nav.sentences) {
+        if (!started && c.audio && c.io && c.received > 1000 && (!require_gps || c.nav.sentences)) {
             c.record_request = c.lamp_request = true;
             initial_lamp = c.led;
             started = true;
@@ -27,11 +32,13 @@ int main() {
         if (c.pending_save && lamp) break;
         SDL_Delay(10);
     }
-    const bool ready = c.audio && c.io && c.nav.sentences && c.pending_save &&
+    const bool ready = c.audio && c.io && (!require_gps || c.nav.sentences) && c.pending_save &&
                        c.clip.size() == app::sample_rate && lamp && !early_beep;
     std::printf("Pendant %s | %s | GPIO %s | button %s | GPS %s | NMEA %u | fix %d | satellites %d | audio frames %llu | clip %zu | lamp %d | early beep %d\n",
         c.serial.c_str(),c.audio_status.c_str(),c.io_status.c_str(),c.pressed ? "down" : "up",c.gps_port.c_str(),
         c.nav.sentences,c.nav.fix,c.nav.used,static_cast<unsigned long long>(c.received),c.clip.size(),lamp,early_beep);
+    if (!require_gps) std::printf("GPS requirement explicitly skipped (--no-gps)\n");
+    if (c.gps_port.empty()) std::printf("GPS status: %s\n",c.gps_status.c_str());
     bool disk_ok = false, heard_pulse = false, pulse_ended = false;
     if (ready) {
         const auto dir = std::filesystem::temp_directory_path()/"mic2-studio-hardware-check";

@@ -45,6 +45,7 @@ struct Capture {
     uint64_t received = 0;
     bool audio = false, io = false, pressed = false, led = false, buzz = false;
     bool record_request = false, lamp_request = false, beep_request = false, folder_request = false;
+    std::string gps_status = "Waiting for GPS";
     std::string serial, gps_port, audio_status = "Looking for microphone", io_status = "Looking for pendant";
     Navigation nav, clip_nav;
     RecordingFormat clip_format = RecordingFormat::Wav;

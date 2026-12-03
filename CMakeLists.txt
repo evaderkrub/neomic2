@@ -31,6 +31,11 @@ set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # PipeWire desktops expose PulseAudio too. Its source properties let us pair
+  # SDL's recording endpoint with the exact ALSA card under the pendant hub.
+  set(SDL_PIPEWIRE OFF CACHE BOOL "" FORCE)
+endif()
 # Pinned to exact commits (SDL 3.2.28, Dear ImGui 1.92.x docking, matching test
 # engine) that are known to build together; a moving branch would let an
 # upstream change break a build nobody touched.
@@ -70,39 +75,56 @@ endfunction()
 make_imgui(app_imgui)
 
 set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/platform/playback.cpp src/ui/workspace.cpp src/ui/instruments.cpp src/ui/theme.cpp)
+add_library(mic_device STATIC src/platform/pendant.cpp src/platform/recordings.cpp)
+target_link_libraries(mic_device PUBLIC app_core SDL3::SDL3-static)
+app_warnings(mic_device)
 if(WIN32)
   list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
   FetchContent_Declare(ftdi URL https://static.crates.io/crates/libftd2xx-ffi/libftd2xx-ffi-0.8.7.crate
     URL_HASH SHA256=ebd82d23ae0cbbf0fb65ad0310b474e45ddfdece8aa03a34130c59c04333c701 DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
   FetchContent_MakeAvailable(ftdi)
-  add_library(mic_device STATIC src/platform/pendant.cpp src/platform/recordings.cpp)
+  target_sources(mic_device PRIVATE src/platform/pendant_windows.cpp)
   find_package(SndFile CONFIG REQUIRED)
   target_link_libraries(mic_device PRIVATE SndFile::sndfile)
   target_compile_definitions(mic_device PRIVATE FTD2XX_STATIC)
   target_include_directories(mic_device SYSTEM PRIVATE "${ftdi_SOURCE_DIR}/vendor/windows")
-  target_link_libraries(mic_device PUBLIC app_core SDL3::SDL3-static PRIVATE
+  target_link_libraries(mic_device PRIVATE
     "${ftdi_SOURCE_DIR}/vendor/windows/Static/amd64/ftd2xx.lib" setupapi cfgmgr32 shell32)
-  app_warnings(mic_device)
   set(HOST_LIBRARIES dwmapi mic_device)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(SNDFILE REQUIRED IMPORTED_TARGET sndfile>=1.1)
+  pkg_check_modules(FTDI REQUIRED IMPORTED_TARGET libftdi1>=1.5)
+  pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
+  pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
+  target_sources(mic_device PRIVATE src/platform/pendant_linux.cpp src/platform/linux_devices.cpp)
+  target_link_libraries(mic_device PRIVATE PkgConfig::SNDFILE PkgConfig::FTDI PkgConfig::PULSE PkgConfig::ALSA)
+  list(APPEND DESKTOP_SOURCES src/platform/host_linux.cpp)
+  set(HOST_LIBRARIES mic_device)
 else()
-  message(FATAL_ERROR "Only the Windows host is implemented (src/platform/host_windows.cpp).")
+  message(FATAL_ERROR "Supported hosts are Windows and Linux.")
 endif()
 
 set(STAGE_DIR "${CMAKE_BINARY_DIR}/portable/${PROJECT_NAME}")
 configure_file(docs/screenshot.png "${STAGE_DIR}/docs/screenshot.png" COPYONLY)
 configure_file(LICENSE "${STAGE_DIR}/LICENSE" COPYONLY)
-set_source_files_properties(src/platform/app.rc PROPERTIES
-  OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app.ico")
-add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} src/platform/app.rc)
+if(WIN32)
+  set_source_files_properties(src/platform/app.rc PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/app.ico")
+  set(APP_RESOURCES src/platform/app.rc)
+endif()
+add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} ${APP_RESOURCES})
 target_link_libraries(${PROJECT_NAME} PRIVATE app_core app_imgui ${HOST_LIBRARIES})
 target_include_directories(${PROJECT_NAME} PRIVATE assets/icons)
 app_warnings(${PROJECT_NAME})
-# Everything the app needs at runtime is staged into this one folder.
+# Stage the executable and assets together. Linux uses system codec/USB libraries.
 set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STAGE_DIR}")
-foreach(codec IN ITEMS libsndfile libogg libvorbis mp3lame mpg123 opus libflac)
-  configure_file("${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${codec}/copyright"
-    "${STAGE_DIR}/assets/licenses/${codec}.txt" COPYONLY)
-endforeach()
+if(WIN32)
+  foreach(codec IN ITEMS libsndfile libogg libvorbis mp3lame mpg123 opus libflac)
+    configure_file("${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${codec}/copyright"
+      "${STAGE_DIR}/assets/licenses/${codec}.txt" COPYONLY)
+  endforeach()
+endif()
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
@@ -116,6 +138,17 @@ if(BUILD_TESTING)
   target_link_libraries(model_tests PRIVATE app_core)
   app_warnings(model_tests)
   add_test(NAME model COMMAND model_tests)
+  find_package(Threads REQUIRED)
+  add_executable(recording_tests tests/recording_tests.cpp)
+  target_link_libraries(recording_tests PRIVATE mic_device Threads::Threads)
+  app_warnings(recording_tests)
+  add_test(NAME recordings COMMAND recording_tests)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(linux_platform_tests tests/linux_platform_tests.cpp)
+    target_link_libraries(linux_platform_tests PRIVATE mic_device)
+    app_warnings(linux_platform_tests)
+    add_test(NAME linux_platform COMMAND linux_platform_tests)
+  endif()
 
   # The staged app must start and render from its own folder.
   add_test(NAME smoke COMMAND ${PROJECT_NAME} --smoke)

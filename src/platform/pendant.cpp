@@ -1,95 +1,27 @@
 #include "platform/pendant.h"
-#include <cfgmgr32.h>
-#include <setupapi.h>
-#include <devguid.h>
-#include <ftd2xx.h>
+#include "platform/pendant_backend.h"
 #include <algorithm>
 #include <array>
 #include <utility>
 
 namespace tpl::platform {
-namespace {
-struct Interfaces { std::string serial, port, microphone; };
-std::string device_id(DEVINST dev) {
-    char id[MAX_DEVICE_ID_LEN]{};
-    CM_Get_Device_IDA(dev,id,MAX_DEVICE_ID_LEN,0);
-    return id;
-}
-struct Devices {
-    HDEVINFO list;
-    explicit Devices(const GUID* cls, const char* enumerator = nullptr)
-        : list(SetupDiGetClassDevsA(cls,enumerator,nullptr,DIGCF_PRESENT | (cls ? 0 : DIGCF_ALLCLASSES))) {}
-    ~Devices() { if (list != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(list); }
-    template<class F> void each(F fn) {
-        SP_DEVINFO_DATA data{sizeof(data), {}, 0, 0};
-        for (DWORD i = 0; SetupDiEnumDeviceInfo(list,i,&data); ++i) fn(data);
-    }
-};
-std::string utf8(const wchar_t* name) {
-    const int size = WideCharToMultiByte(CP_UTF8,0,name,-1,nullptr,0,nullptr,nullptr);
-    if (size < 1) return {};
-    std::string result(size,'\0');
-    WideCharToMultiByte(CP_UTF8,0,name,-1,result.data(),size,nullptr,nullptr);
-    result.pop_back();
-    return result;
-}
-Interfaces interfaces() {
-    Interfaces found;
-    DEVINST hub = 0;
-    Devices usb(nullptr,"USB");
-    usb.each([&](const SP_DEVINFO_DATA& dev) {
-        const auto id = device_id(dev.DevInst);
-        DEVINST parent{};
-        if (!hub && id.starts_with("USB\\VID_093C&PID_0601\\") &&
-            CM_Get_Parent(&parent,dev.DevInst,0) == CR_SUCCESS &&
-            device_id(parent).starts_with("USB\\VID_0424&PID_2514\\")) {
-            hub = parent;
-            found.serial = id.substr(id.rfind('\\')+1);
-        }
-    });
-    if (!hub) return found;
-    Devices ports(&GUID_DEVCLASS_PORTS);
-    ports.each([&](SP_DEVINFO_DATA& dev) {
-        DEVINST parent{};
-        auto id = device_id(dev.DevInst);
-        if (!id.starts_with("USB\\VID_1546&PID_01A") || CM_Get_Parent(&parent,dev.DevInst,0) != CR_SUCCESS || parent != hub) return;
-        auto key = SetupDiOpenDevRegKey(ports.list,&dev,DICS_FLAG_GLOBAL,0,DIREG_DEV,KEY_QUERY_VALUE);
-        if (key == INVALID_HANDLE_VALUE) return;
-        char value[64]{};
-        DWORD size = sizeof(value);
-        if (RegGetValueA(key,nullptr,"PortName",RRF_RT_REG_SZ,nullptr,value,&size) == ERROR_SUCCESS) found.port = value;
-        RegCloseKey(key);
-    });
-    const GUID endpoints{0xc166523c,0xfe0c,0x4a94,{0xa5,0x86,0xf1,0xa8,0x0c,0xfb,0xbf,0x3e}};
-    Devices audio(&endpoints);
-    audio.each([&](SP_DEVINFO_DATA& dev) {
-        if (device_id(dev.DevInst).find("MMDEVAPI\\{0.0.1.") == std::string::npos) return;
-        DEVINST ancestor = dev.DevInst;
-        bool codec = false;
-        while (CM_Get_Parent(&ancestor,ancestor,0) == CR_SUCCESS) {
-            if (device_id(ancestor).starts_with("USB\\VID_08BB&PID_2912")) codec = true;
-            if (ancestor != hub) continue;
-            wchar_t name[512]{};
-            if (codec && SetupDiGetDeviceRegistryPropertyW(audio.list,&dev,SPDRP_FRIENDLYNAME,nullptr,
-                reinterpret_cast<BYTE*>(name),sizeof(name),nullptr)) found.microphone = utf8(name);
-            break;
-        }
-    });
-    return found;
-}
-}
 void Pendant::discover(app::Capture& c) {
-    const auto found = interfaces();
+    const auto found = device::interfaces();
+    if (!c.serial.empty() && found.serial != c.serial) {
+        disconnect_audio(c);
+        disconnect_io(c);
+        disconnect_gps(c);
+    }
+    if (!stream && !found.audio_error.empty()) c.audio_status = found.audio_error;
     c.serial = found.serial;
     if (!controller && !found.serial.empty()) {
         // The PID is also used by ValueCAN. Open only the serial under the MIC hub.
-        DWORD count = 0;
-        FT_CreateDeviceInfoList(&count);
-        if (FT_OpenEx(const_cast<char*>(found.serial.c_str()),FT_OPEN_BY_SERIAL_NUMBER,&controller) == FT_OK) {
+        controller = device::open_controller(found.serial,c.io_status);
+        if (controller) {
             c.io = true;
             first_button = true;
             last_output = -1;
-        } else { controller = nullptr; c.io_status = "Controller busy or driver unavailable"; }
+        }
     }
     if (!controller && found.serial.empty()) c.io_status = "Waiting for USB";
     if (!stream && !found.microphone.empty()) {
@@ -113,17 +45,9 @@ void Pendant::discover(app::Capture& c) {
             c.audio_status = matches == 1 ? SDL_GetError() : "Matching audio input unavailable or ambiguous";
         }
     }
-    if (gps == INVALID_HANDLE_VALUE && !found.port.empty()) {
-        gps = CreateFileA(("\\\\.\\"+found.port).c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
-        if (gps != INVALID_HANDLE_VALUE) {
-            DCB config{};
-            config.DCBlength = sizeof(config);
-            COMMTIMEOUTS timeouts{MAXDWORD,0,0,0,0};
-            bool ok = GetCommState(gps,&config) != FALSE;
-            config.BaudRate = 9600; config.ByteSize = 8; config.Parity = NOPARITY; config.StopBits = ONESTOPBIT;
-            if (ok && SetCommState(gps,&config) && SetCommTimeouts(gps,&timeouts)) c.gps_port = found.port;
-            else disconnect_gps(c);
-        }
+    if (gps == -1 && !found.port.empty()) {
+        gps = device::open_gps(found.port,c.gps_status);
+        if (gps != -1) { c.gps_port = found.port; c.gps_status.clear(); }
     }
 }
 void Pendant::audio_removed(SDL_AudioDeviceID id, app::Capture& c) {
@@ -140,8 +64,8 @@ void Pendant::disconnect_audio(app::Capture& c) {
 }
 void Pendant::disconnect_io(app::Capture& c) {
     if (controller) {
-        FT_SetBitMode(controller,0x50,0x20);
-        FT_Close(controller);
+        device::set_outputs(controller,0x50);
+        device::close_controller(controller);
     }
     controller = nullptr;
     beep_end = 0;
@@ -149,19 +73,20 @@ void Pendant::disconnect_io(app::Capture& c) {
     c.io_status = "Waiting for controller";
 }
 void Pendant::disconnect_gps(app::Capture& c) {
-    if (gps != INVALID_HANDLE_VALUE) CloseHandle(gps);
-    gps = INVALID_HANDLE_VALUE;
+    if (gps != -1) device::close_gps(gps);
+    gps = -1;
     c.gps_port.clear();
+    c.gps_status = "Waiting for GPS";
     c.nav = {};
     line.clear();
 }
 void Pendant::read_gps(app::Capture& c, Uint64 now) {
-    if (gps == INVALID_HANDLE_VALUE) return;
+    if (gps == -1) return;
     char buffer[4096];
-    DWORD count = 0;
-    if (!ReadFile(gps,buffer,sizeof(buffer),&count,nullptr)) { disconnect_gps(c); return; }
+    const int count = device::read_gps(gps,buffer,sizeof(buffer));
+    if (count < 0) { disconnect_gps(c); return; }
     const auto previous = c.nav.positions;
-    for (DWORD i = 0; i < count; ++i) {
+    for (int i = 0; i < count; ++i) {
         char v = buffer[i];
         if (v == '$') line = "$";
         else if (v == '\n') { c.nav.receive(line); line.clear(); }
@@ -174,7 +99,7 @@ void Pendant::read_gps(app::Capture& c, Uint64 now) {
 void Pendant::update(app::AppState& s) {
     auto& c = s.capture;
     const Uint64 now = SDL_GetTicks();
-    if (now >= next_scan && (!controller || !stream || gps == INVALID_HANDLE_VALUE)) {
+    if (now >= next_scan && (!controller || !stream || gps == -1)) {
         discover(c);
         next_scan = now + 3000;
     }
@@ -198,12 +123,12 @@ void Pendant::update(app::AppState& s) {
     // CBUS0 and CBUS2 are outputs. CBUS1 remains an input in every write.
     const auto output = [&]() { return 0x50 | ((now < lamp_end ? lamp_test_level : c.nav.fix) ? 4 : 0) | (now < beep_end ? 1 : 0); };
     const int desired = output();
-    if (desired != last_output && FT_SetBitMode(controller,static_cast<UCHAR>(desired),0x20) != FT_OK) {
+    if (desired != last_output && !device::set_outputs(controller,static_cast<unsigned char>(desired))) {
         disconnect_io(c); return;
     }
     last_output = desired;
-    UCHAR pins = 0;
-    if (FT_GetBitMode(controller,&pins) != FT_OK) { disconnect_io(c); return; }
+    unsigned char pins = 0;
+    if (!device::read_pins(controller,pins)) { disconnect_io(c); return; }
     c.led = (pins & 4) != 0;
     c.buzz = (pins & 1) != 0;
     const bool down = (pins & 2) != 0;
@@ -214,7 +139,7 @@ void Pendant::update(app::AppState& s) {
 void Pendant::annotation_saved(app::Capture& c) {
     if (!controller || last_output < 0) return;
     const int desired = last_output | 1;
-    if (FT_SetBitMode(controller,static_cast<UCHAR>(desired),0x20) != FT_OK) {
+    if (!device::set_outputs(controller,static_cast<unsigned char>(desired))) {
         disconnect_io(c);
         return;
     }

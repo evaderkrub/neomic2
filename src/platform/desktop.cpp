@@ -359,7 +359,7 @@ int Desktop::shutdown() {
 
 int run(int argc, char** argv) {
     SDL_SetMainReady();
-    SDL_SetAppMetadata(APP_DISPLAY_NAME, APP_VERSION, nullptr);
+    SDL_SetAppMetadata(APP_DISPLAY_NAME, APP_VERSION, "io.github.evaderkrub.neomic2");
     Desktop desktop;
     if (!desktop.init(argc, argv)) return 1;
     while (desktop.frame()) {}
