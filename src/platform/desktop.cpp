@@ -265,8 +265,8 @@ bool Desktop::frame() {
         pendant.update(state);
         save_clip();
         if (std::exchange(state.capture.folder_request,false)) show_recordings(base / "recordings",state.error);
-        if (!state.capture.map_request.empty() && !SDL_OpenURL(std::exchange(state.capture.map_request,{}).c_str()))
-            state.error = "Could not open Google Maps. " + std::string(SDL_GetError());
+        if (!state.url_request.empty() && !SDL_OpenURL(std::exchange(state.url_request,{}).c_str()))
+            state.error = "Could not open the link in your browser. " + std::string(SDL_GetError());
         if (state.quit_requested && state.capture.recording()) { state.capture.finish(); save_clip(); }
         if (state.quit_requested && save_failed && state.capture.pending_save) {
             state.quit_requested = false;

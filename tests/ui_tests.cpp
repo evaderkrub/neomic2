@@ -193,11 +193,11 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         const std::string expected = "https://www.google.com/maps/search/?api=1&query=48.1173000%2C11.5166667";
         ctx->SetRef(ui::kInspectorWindow);
         ctx->ItemClick("Open in Google Maps");
-        IM_CHECK(c.map_request == expected);
-        c.map_request.clear();
+        IM_CHECK(s.url_request == expected);
+        s.url_request.clear();
         ctx->SetRef(ui::kLogWindow);
         ctx->ItemClick("**/Google Maps");
-        IM_CHECK(c.map_request == expected);
+        IM_CHECK(s.url_request == expected);
         const auto path=std::filesystem::path(SDL_GetBasePath())/"recordings"/c.saved_files.back().name;
         std::ifstream file(path,std::ios::binary);
         std::string wav((std::istreambuf_iterator<char>(file)),{});
@@ -239,6 +239,10 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(ImGui::GetTopMostPopupModal() == about);
         IM_CHECK_EQ(state(ctx).capture.saved_files.size(), clips);
         ctx->SetRef(ui::kAboutPopup);
+        ctx->ItemClick("neoVI MIC 2 at Intrepid");
+        IM_CHECK(state(ctx).url_request == "https://intrepidcs.com/products/accessories/neovi-mic-2/");
+        ctx->ItemClick("MIC 2 Studio on GitHub");
+        IM_CHECK(state(ctx).url_request == "https://github.com/evaderkrub/neomic2");
         ctx->ItemClick("Close");
         ctx->Yield(2);
         IM_CHECK(ImGui::GetTopMostPopupModal() == nullptr);

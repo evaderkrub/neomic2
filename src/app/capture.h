@@ -54,7 +54,6 @@ struct Capture {
     struct Annotation { std::string name, source; float seconds = 0; std::string map_url; };
     std::vector<Annotation> saved_files;
     std::string play_request;
-    std::string map_request;
     bool pending_save = false;
     bool retry_save = false;
     bool recording() const { return target > 0 && !pending_save; }

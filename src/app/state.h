@@ -73,6 +73,7 @@ struct AppState {
     bool about_requested = false;
     bool reset_layout_requested = false;
     bool quit_requested = false;
+    std::string url_request;
 
     std::string error;             // shown in a modal until dismissed
     std::string status;            // one line in the status bar

@@ -297,7 +297,7 @@ void inspector_window(app::AppState& s) {
     if (c.nav.fix) std::snprintf(value,sizeof(value),"%.1f m",c.nav.altitude);
     data_row("Altitude",c.nav.fix ? value : "--");
     if (c.nav.fix && ImGui::TextLink("Open in Google Maps"))
-        c.map_request = app::google_maps_url(c.nav.latitude,c.nav.longitude);
+        s.url_request = app::google_maps_url(c.nav.latitude,c.nav.longitude);
     ImGui::End();
 }
 
@@ -320,7 +320,7 @@ void log_window(app::AppState& s) {
             ImGui::TableNextColumn(); ImGui::TextUnformatted(it->source.c_str());
             ImGui::TableNextColumn(); ImGui::PushID(it->name.c_str());
             if (it->map_url.empty()) ImGui::TextDisabled("No fix");
-            else if (ImGui::TextLink("Google Maps")) c.map_request=it->map_url;
+            else if (ImGui::TextLink("Google Maps")) s.url_request=it->map_url;
             ImGui::TableNextColumn();
             if (s.playback.playing == it->name) {
                 if (ImGui::SmallButton(ICON_MD_STOP "###Stop")) s.playback.stop_requested=true;
@@ -349,6 +349,10 @@ void dialogs(app::AppState& s) {
         ImGui::Dummy(ImVec2(0, em(0.6f)));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + em(26.0f));
         ImGui::TextWrapped("Capture timed voice annotations and GPS positions from an Intrepid neoVI MIC 2 pendant.");
+        if (ImGui::TextLink("neoVI MIC 2 at Intrepid"))
+            s.url_request = "https://intrepidcs.com/products/accessories/neovi-mic-2/";
+        if (ImGui::TextLink("MIC 2 Studio on GitHub"))
+            s.url_request = "https://github.com/evaderkrub/neomic2";
         ImGui::Dummy(ImVec2(0, em(0.4f)));
         muted("Open Sans, Fira Code and Material Icons are bundled under their own licenses. "
               "See the assets/licenses folder beside the executable.");
