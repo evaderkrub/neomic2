@@ -1,35 +1,30 @@
-# Regenerates assets/icons/app.ico: a dark rounded tile holding a 2x2 grid of
-# panels, one in the accent color -- a docked workspace in miniature.
-# Kept as a script so a fork can recolor its icon instead of shipping this one.
+# Package the Studio artwork at native Windows shell and display scaling sizes.
+$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$out = Join-Path $PSScriptRoot '..\assets\icons\app.ico'
-$sizes = 256, 64, 48, 32, 16
+$iconDir = Join-Path $PSScriptRoot '../assets/icons'
+$out = Join-Path $iconDir 'app.ico'
+$sizes = 16, 20, 24, 32, 40, 48, 64, 96, 128, 256
 $images = @()
-function Rounded($x, $y, $w, $h, $r) {
-    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $d = [Math]::Max(0.5, $r * 2)
-    $p.AddArc($x, $y, $d, $d, 180, 90); $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
-    $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
-    $p.CloseFigure(); return $p
-}
-foreach ($size in $sizes) {
-    $bitmap = New-Object System.Drawing.Bitmap $size, $size
-    $g = [System.Drawing.Graphics]::FromImage($bitmap)
-    $g.SmoothingMode = 'AntiAlias'
-    $g.Clear([System.Drawing.Color]::Transparent)
-    $u = $size / 64.0
-    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 25, 26, 31))), (Rounded (2 * $u) (2 * $u) (60 * $u) (60 * $u) (13 * $u)))
-    $accent = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 200, 48, 48))
-    $panel = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 72, 76, 88))
-    $g.FillPath($accent, (Rounded (13 * $u) (13 * $u) (17 * $u) (22 * $u) (3.5 * $u)))
-    $g.FillPath($panel, (Rounded (34 * $u) (13 * $u) (17 * $u) (13 * $u) (3.5 * $u)))
-    $g.FillPath($panel, (Rounded (34 * $u) (30 * $u) (17 * $u) (21 * $u) (3.5 * $u)))
-    $g.FillPath($panel, (Rounded (13 * $u) (39 * $u) (17 * $u) (12 * $u) (3.5 * $u)))
-    $g.Dispose()
-    $stream = New-Object System.IO.MemoryStream
-    $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-    $images += , $stream.ToArray()
-    $bitmap.Dispose()
+$source = [System.Drawing.Bitmap]::FromFile((Join-Path $iconDir 'mic2-studio.png'))
+try {
+    foreach ($size in $sizes) {
+        $frame = [System.Drawing.Bitmap]::new($size, $size)
+        $graphics = [System.Drawing.Graphics]::FromImage($frame)
+        $stream = [System.IO.MemoryStream]::new()
+        try {
+            $graphics.InterpolationMode = 'HighQualityBicubic'
+            $graphics.PixelOffsetMode = 'Half'
+            $graphics.DrawImage($source, 0, 0, $size, $size)
+            $frame.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+            $images += , $stream.ToArray()
+        } finally {
+            $stream.Dispose()
+            $graphics.Dispose()
+            $frame.Dispose()
+        }
+    }
+} finally {
+    $source.Dispose()
 }
 # ICO container with PNG-compressed entries (supported since Windows Vista).
 $file = New-Object System.IO.MemoryStream
