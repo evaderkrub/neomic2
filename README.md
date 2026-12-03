@@ -11,10 +11,10 @@ A native Windows, Linux and macOS recording desk for the Intrepid neoVI MIC 2. P
 | Platform | Build from the repository root | Launch the release build |
 | --- | --- | --- |
 | Linux (Debian 13 or Ubuntu 24.04+) | Run `sudo ./tools/linux/setup.sh` once for dependencies and USB permissions, then run `./build.sh` as your desktop user. | Run `./run.sh` from the checkout. |
-| macOS (Apple Silicon or Intel) | Install the dependencies below, then run `./build.sh`. | Run `./run.sh` or open `MIC 2 Studio.app` in the staged folder. |
+| macOS (Apple Silicon or Intel) | Install the [macOS build dependencies](#macos), then run `./build.sh`. | Run `./run.sh` from the checkout or open `MIC 2 Studio.app` in Finder. |
 | Windows x64 | Run `.\build.ps1` from PowerShell with the Visual Studio C++ tools installed. | Open `neomic2.exe` in the staged `portable/neomic2/` folder. |
 
-The build scripts run the automated tests. The app can open without a pendant. Connect one to capture microphone audio, use its trigger and buzzer, or read a GPS fix on a GPS-equipped model. See [Linux setup and hardware checks](#linux) or [Windows build details](#windows).
+The build scripts run the automated tests. The app can open without a pendant. Connect one to capture microphone audio, use its trigger and buzzer, or read a GPS fix on a GPS-equipped model. Platform instructions cover [Linux device access](#linux), [macOS microphone permissions](#macos) and the [Windows build](#windows).
 
 ## Record an annotation
 
@@ -74,7 +74,7 @@ Run the command from the repository root. It checks live microphone capture, NME
 
 ### macOS
 
-Install Xcode Command Line Tools (`xcode-select --install`) and Homebrew, then:
+Install the Xcode Command Line Tools with `xcode-select --install`. With Homebrew available, run these commands from the repository root.
 
 ```bash
 brew install cmake ninja pkg-config libsndfile libftdi
@@ -82,11 +82,17 @@ brew install cmake ninja pkg-config libsndfile libftdi
 ./run.sh
 ```
 
-The build uses the host architecture and produces `~/buildfiles/<project folder>/release/portable/neomic2/MIC 2 Studio.app`. `./build.sh debug` builds the debug configuration. The scripts use the existing Unix CMake presets and run model, recording, macOS serial-port, startup and UI tests. The app bundle is signed locally and depends on the installed Homebrew libraries; it is a local development build, not a standalone distribution.
+The release build creates `~/buildfiles/<project folder>/release/portable/neomic2/MIC 2 Studio.app` for the Mac’s own architecture and signs it locally with an ad hoc signature. The bundle loads libsndfile and libftdi from Homebrew at runtime. To use Studio on another Mac, build it there with those dependencies installed. Use `./build.sh debug` for a debug build.
 
-Allow microphone access when macOS prompts for it. Settings, docking layout and recordings are stored in `~/Library/Application Support/Intrepid/MIC 2 Studio/`; the app bundle can remain read-only. **Open folder** opens the recordings directory in Finder.
+Allow microphone access when prompted. If access was denied, enable **MIC 2 Studio** in **System Settings → Privacy & Security → Microphone**. Click **Open folder** in Session annotations to see your audio files in Finder. Studio saves them in `~/Library/Application Support/Intrepid/MIC 2 Studio/recordings/` and keeps settings and layout files in the parent folder.
 
-The macOS backend pairs the pendant controller, Core Audio input and optional GPS serial port through the USB registry. Connect one pendant at a time. GPIO uses libftdi/libusb; if another driver or application owns the controller, Studio reports the failure. GPS uses the receiver's `/dev/cu.*` port. With Studio closed and a pendant connected, run `~/buildfiles/<project folder>/release/hardware_check` (or add `--no-gps` for a model without GPS). Actual microphone, trigger, light, buzzer and GPS behavior must be verified with hardware; automated tests do not establish hardware compatibility.
+The five automated suites cover the application model, recording storage, macOS device matching and GPS serial I/O, application startup, and the ImGui interface. They can run without a pendant.
+
+For a hardware check, connect one MIC 2 and close Studio so the checker can open its controller and microphone. Studio pairs the Core Audio input and optional GPS receiver with the pendant through the USB registry. The GPS receiver uses a `/dev/cu.*` serial port. Run the checker from the repository root, adding `--no-gps` for a model without GPS.
+
+```bash
+"$HOME/buildfiles/$(basename "$PWD")/release/hardware_check"
+```
 
 ### Windows
 
