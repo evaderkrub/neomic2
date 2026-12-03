@@ -6,6 +6,15 @@ A native Windows and Linux recording desk for the Intrepid neoVI MIC 2. Press th
 
 ![MIC 2 Studio recording a voice annotation with a live waveform, spectrogram and GPS satellite view. The coordinates are obscured.](docs/screenshot.png)
 
+## Get started
+
+| Platform | Build from the repository root | Launch the release build |
+| --- | --- | --- |
+| Linux (Debian 13 or Ubuntu 24.04+) | Run `sudo ./tools/linux/setup.sh` once for dependencies and USB permissions, then run `./build.sh` as your desktop user. | Run `./run.sh` from the checkout. |
+| Windows x64 | Run `.\build.ps1` from PowerShell with the Visual Studio C++ tools installed. | Open `neomic2.exe` in the staged `portable/neomic2/` folder. |
+
+Both build scripts run the automated tests. The app can open without a pendant. Connect one to capture microphone audio, use its trigger and buzzer, or read a GPS fix on a GPS-equipped model. See [Linux setup and hardware checks](#linux) or [Windows build details](#windows).
+
 ## Record an annotation
 
 1. Connect one MIC 2 and launch `neomic2.exe` on Windows or `./run.sh` on Linux. The Pendant panel shows its serial number and trigger state. **LIVE INPUT** appears when the microphone opens.
@@ -50,15 +59,17 @@ The script installs development packages and udev rules granting the active desk
 
 Release output is in `~/buildfiles/<project folder>/release/portable/neomic2/`. `./build.sh debug` builds and tests the debug configuration. The existing `release-unix` and `debug-unix` CMake presets also work directly. Builds download the pinned SDL and ImGui sources. With no display session, the build script runs UI checks using SDL’s dummy video and software renderer.
 
-Linux uses system libsndfile and libftdi libraries; this folder is **not a self-contained Linux distribution**. Keep its assets beside the executable and its directory writable. Audio runs through PulseAudio (including PipeWire’s PulseAudio service), with ALSA as a fallback. Studio identifies the MIC 2’s ALSA card through sysfs, then matches its recording endpoint. Enable the pendant’s input profile in your desktop sound settings if it reports no microphone. Only one pendant is supported; ambiguous inputs are rejected.
+To run the Linux build on another compatible machine, copy the entire staged `portable/neomic2/` folder and launch `./neomic2` inside it. The destination needs compatible system libraries for libsndfile, libftdi1, PulseAudio and ALSA, along with USB and serial permissions for the pendant. Keep the folder writable for settings and recordings.
+
+Audio runs through PulseAudio (including PipeWire’s PulseAudio service), with ALSA as a fallback. Studio identifies the MIC 2’s ALSA card through sysfs, then matches its recording endpoint. Enable the pendant’s input profile in your desktop sound settings if it reports no microphone. Connect one pendant at a time so Studio can identify its input.
 
 The GPIO driver temporarily detaches only the pendant’s FTDI serial interface and reattaches it on close. Do not unload the system-wide `ftdi_sio` driver. GPS uses the kernel `cdc_acm` driver, usually `/dev/ttyACM0`. The UI reports serial access errors. With Studio closed and the GPS-equipped pendant connected, run:
 
 ```bash
-~/buildfiles/neomic2/release/hardware_check
+"$HOME/buildfiles/$(basename "$PWD")/release/hardware_check"
 ```
 
-This checks live microphone capture, NMEA reception, GPIO light/buzzer feedback, and WAV/MP3/Ogg round trips. It briefly flashes the GPS light and sounds the buzzer; a sky fix is optional. Pass `--no-gps` to check a pendant without a GPS receiver. The normal CTest suite also checks Linux USB pairing, GPS serial behavior, concurrent recording saves, and the UI without requiring hardware.
+Run the command from the repository root. It checks live microphone capture, NMEA reception, GPIO light and buzzer feedback, and WAV/MP3/Ogg round trips. It briefly flashes the GPS light and sounds the buzzer. A sky fix is optional. Pass `--no-gps` for a pendant without a GPS receiver. The five automated Linux suites cover the application model, recording storage, Linux device handling, application startup and the ImGui interface.
 
 ### Windows
 
